@@ -1226,94 +1226,25 @@ function VerificationPage({ notify }: { notify: (notice: Notice) => void }) {
           action={<SortButton direction={requestOrder} onToggle={() => setRequestOrder((current) => current === "desc" ? "asc" : "desc")} />}
         >
           <Table
-            className="review-table"
+            className="review-table identity-review-table"
             headers={[
-              "Account",
-              "Progress",
-              "Uploaded requirements",
-              "Submitted",
+              "Account & progress",
+              "Valid ID",
+              "Selfie with ID",
+              "Medical certificate",
+              "Police clearance",
               "Decision",
             ]}
           >
           {requestPage.items.map((item) => {
             return <tr key={item.id}>
-                <td>{profiles[item.userId]?.fullName || "Account unavailable"}</td>
-                <td><strong>{profiles[item.userId]?.verificationProgress ?? 0}%</strong><small>{profiles[item.userId]?.verificationProgressLevel || "Incomplete"}</small></td>
-                <td>
-                  <strong>{item.validIdType || "Identity document"}</strong>
-                  <div className="row-actions document-actions">
-                    {item.validIdPath ? (
-                      <button
-                        className="text-button"
-                        onClick={() =>
-                          setDocument({
-                            path: item.validIdPath || "",
-                            label: "Valid ID",
-                          })
-                        }
-                      >
-                        View valid ID
-                      </button>
-                    ) : (
-                      <span className="missing-file">Valid ID unavailable</span>
-                    )}
-                    {item.selfieWithIdPath ? (
-                      <button
-                        className="text-button"
-                        onClick={() =>
-                          setDocument({ path: item.selfieWithIdPath || "", label: "Selfie holding valid ID" })
-                        }
-                      >
-                        View selfie with ID
-                      </button>
-                    ) : (
-                      <span className="missing-file">Selfie with ID unavailable</span>
-                    )}
-                    {item.medicalCertificatePath ? (
-                      <button
-                        className="text-button"
-                        onClick={() =>
-                          setDocument({
-                            path: item.medicalCertificatePath || "",
-                            label: "Medical certificate",
-                          })
-                        }
-                      >
-                        View medical certificate
-                      </button>
-                    ) : (
-                      <span className="missing-file">
-                        Medical certificate unavailable
-                      </span>
-                    )}
-                    {item.policeClearancePath ? (
-                      <button
-                        className="text-button"
-                        onClick={() =>
-                          setDocument({
-                            path: item.policeClearancePath || "",
-                            label: "Police clearance",
-                          })
-                        }
-                      >
-                        View police clearance
-                      </button>
-                    ) : (
-                      <span className="missing-file">
-                        Police clearance unavailable
-                      </span>
-                    )}
-                  </div>
-                </td>
-                <td>{date(item.submittedAt)}</td>
-                <td>
-                  <VerificationDocumentDecisions
-                    item={item}
-                    onReview={(documentKind, decision) => setModal({ kind: "verification-document", item, documentKind, decision })}
-                    onVerifyAll={() => setModal({ kind: "verification", item, decision: "Verified" })}
-                  />
-                </td>
-              </tr>;
+              <td><VerificationAccountCell item={item} profile={profiles[item.userId]} /></td>
+              <td><IdentityCredentialCell item={item} kind="valid-id" label={item.validIdType || "Valid ID"} path={item.validIdPath} onView={setDocument} onReview={(documentKind, decision) => setModal({ kind: "verification-document", item, documentKind, decision })} /></td>
+              <td><IdentityCredentialCell item={item} kind="selfie-with-id" label="Selfie with ID" path={item.selfieWithIdPath} onView={setDocument} onReview={(documentKind, decision) => setModal({ kind: "verification-document", item, documentKind, decision })} /></td>
+              <td><IdentityCredentialCell item={item} kind="medical-certificate" label="Medical certificate" path={item.medicalCertificatePath} onView={setDocument} onReview={(documentKind, decision) => setModal({ kind: "verification-document", item, documentKind, decision })} /></td>
+              <td><IdentityCredentialCell item={item} kind="police-clearance" label="Police clearance" path={item.policeClearancePath} onView={setDocument} onReview={(documentKind, decision) => setModal({ kind: "verification-document", item, documentKind, decision })} /></td>
+              <td><VerificationDecisionCell item={item} onVerifyAll={() => setModal({ kind: "verification", item, decision: "Verified" })} /></td>
+            </tr>;
           })}
           </Table>
           {loading ? <TableLoading /> : null}
@@ -1379,6 +1310,53 @@ function VerificationDocumentDecisions({
         </div>
       </div>;
     })}
+  </div>;
+}
+
+function VerificationAccountCell({ item, profile }: { item: VerificationRequest; profile: Profile | undefined }) {
+  const progress = Math.max(0, Math.min(100, profile?.verificationProgress ?? 0));
+  return <div className="identity-account-cell">
+    <strong>{profile?.fullName || "Account unavailable"}</strong>
+    <small>{profile?.role || "Account"} · submitted {date(item.submittedAt)}</small>
+    <div className="verification-progress" aria-label={`${progress}% verification progress`}><span style={{ width: `${progress}%` }} /></div>
+    <small><b>{progress}%</b> · {profile?.verificationProgressLevel || "Incomplete"}</small>
+    <span className="credential-status">{item.status || "Pending Verification"}</span>
+  </div>;
+}
+
+function IdentityCredentialCell({ item, kind, label, path, onView, onReview }: {
+  item: VerificationRequest;
+  kind: VerificationDocumentKind;
+  label: string;
+  path?: string;
+  onView: (document: { path: string; label: string }) => void;
+  onReview: (kind: VerificationDocumentKind, decision: "Verified" | "Rejected" | "Needs Resubmission") => void;
+}) {
+  const status = item.documentReviews?.[kind]?.status || "Pending";
+  if (!path) return <div className="identity-credential-cell"><span className="missing-file">Not submitted</span></div>;
+  return <div className="identity-credential-cell">
+    <strong>{label}</strong>
+    <span className="credential-status">{status}</span>
+    <button className="text-button" onClick={() => onView({ path, label })}>View document</button>
+    <div className="credential-actions">
+      <button className="text-button success-text" disabled={status === "Verified"} onClick={() => onReview(kind, "Verified")}>Verify</button>
+      <button className="text-button danger-text" disabled={status === "Verified"} onClick={() => onReview(kind, "Rejected")}>Reject</button>
+      <button className="text-button request-update" disabled={status === "Verified"} onClick={() => onReview(kind, "Needs Resubmission")}>Request update</button>
+    </div>
+  </div>;
+}
+
+function VerificationDecisionCell({ item, onVerifyAll }: { item: VerificationRequest; onVerifyAll: () => void }) {
+  const documents: Array<{ kind: VerificationDocumentKind; path?: string }> = [
+    { kind: "valid-id", path: item.validIdPath }, { kind: "selfie-with-id", path: item.selfieWithIdPath },
+    { kind: "medical-certificate", path: item.medicalCertificatePath }, { kind: "police-clearance", path: item.policeClearancePath }
+  ];
+  const submitted = documents.filter(({ path }) => Boolean(path)).length;
+  const verified = documents.filter(({ kind }) => item.documentReviews?.[kind]?.status === "Verified").length;
+  const canVerifyAll = documents.every(({ kind, path }) => Boolean(path) && !["Rejected", "Needs Resubmission"].includes(item.documentReviews?.[kind]?.status || "Pending"));
+  return <div className="identity-decision-cell">
+    <small>{submitted}/4 submitted · {verified}/4 verified</small>
+    <button className="text-button success-text verify-all" disabled={!canVerifyAll} onClick={onVerifyAll}>Verify all eligible</button>
   </div>;
 }
 

@@ -1,5 +1,4 @@
 import { addDoc, collection, onSnapshot } from "firebase/firestore";
-import { httpsCallable } from "firebase/functions";
 import { getDownloadURL, ref } from "firebase/storage";
 import {
   AdminAnalyticsRangeInput,
@@ -12,14 +11,14 @@ import {
   VerificationRequest,
   ViolationReport
 } from "../types";
-import { auth, db, functions, storage } from "./firebase";
-import { postTrustedApi } from "./trustedApi";
+import { auth, db, storage } from "./firebase";
+import { getTrustedApi, postTrustedApi } from "./trustedApi";
 import { getPaymentProofDownloadUrl } from "./fileUploadService";
 import { parseFirestorePaymentProofPath } from "../utils/paymentProof";
 
 function requireAdminServices() {
-  if (!db || !functions) throw new Error("Firebase administrator services are not configured.");
-  return { db, functions };
+  if (!db) throw new Error("Firebase administrator services are not configured.");
+  return { db };
 }
 
 export function subscribeToAdminData(
@@ -63,17 +62,12 @@ export function subscribeToAdminData(
   return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
 }
 
-async function callAdminFunction(name: string, data: Record<string, unknown>) {
-  const callable = httpsCallable(requireAdminServices().functions, name);
-  await callable(data);
-}
-
 export function reviewWorkerVerification(userId: string, decision: "Verified" | "Rejected" | "Needs Resubmission", reason: string) {
   return postTrustedApi("/api/admin/verifications/review", { userId, decision, reason });
 }
 
 export function reviewPayment(taskId: string, decision: "Verified" | "Rejected", reason: string) {
-  return callAdminFunction("reviewPaymentEvidence", { taskId, decision, reason });
+  return postTrustedApi("/api/admin/payments/review", { taskId, decision, reason });
 }
 
 export type SuperadminOverview = {
@@ -83,21 +77,14 @@ export type SuperadminOverview = {
 };
 
 export async function loadSuperadminOverview() {
-  const callable = httpsCallable<Record<string, never>, SuperadminOverview>(
-    requireAdminServices().functions,
-    "getSuperadminOverview"
-  );
-  const result = await callable({});
-  return result.data;
+  return getTrustedApi<SuperadminOverview>("/api/admin/superadmin/overview");
 }
 
 export async function loadAdminAnalytics(range: AdminAnalyticsRangeInput) {
-  const callable = httpsCallable<AdminAnalyticsRangeInput, AdminAnalyticsReport>(
-    requireAdminServices().functions,
-    "getAdminAnalytics"
-  );
-  const result = await callable(range);
-  return result.data;
+  const query = new URLSearchParams({ preset: range.preset });
+  if (range.startDate) query.set("startDate", range.startDate);
+  if (range.endDate) query.set("endDate", range.endDate);
+  return getTrustedApi<AdminAnalyticsReport>(`/api/admin/analytics?${query.toString()}`);
 }
 
 export function moderateUserAccount(
@@ -107,7 +94,7 @@ export function moderateUserAccount(
   evidenceReference = "",
   violationReportId = ""
 ) {
-  return callAdminFunction("setUserAccountStatus", {
+  return postTrustedApi("/api/admin/moderation/account-status", {
     userId,
     accountStatus,
     reason,
@@ -117,7 +104,7 @@ export function moderateUserAccount(
 }
 
 export function correctLockedFullName(userId: string, fullName: string, reason: string, evidenceReference = "") {
-  return callAdminFunction("correctLockedFullName", { userId, fullName, reason, evidenceReference });
+  return postTrustedApi("/api/admin/users/correct-locked-name", { userId, fullName, reason, evidenceReference });
 }
 
 export async function submitViolationReport(input: {
@@ -145,8 +132,7 @@ export async function submitViolationReport(input: {
 }
 
 export function confirmCashPayment(taskId: string) {
-  const callable = httpsCallable(requireAdminServices().functions, "confirmCashPaymentReceived");
-  return callable({ taskId });
+  return postTrustedApi("/api/payments/cash/acknowledge-receipt", { taskId });
 }
 
 export function getPrivateFileUrl(path: string) {

@@ -24,6 +24,8 @@ test("health is public and protected API data requires a bearer token", async ()
     assert.equal(protectedAudit.status, 401);
     const protectedModeration = await fetch(`http://127.0.0.1:${port}/api/admin/moderation/account-status`, { method: "POST" });
     assert.equal(protectedModeration.status, 401);
+    const protectedNameCorrection = await fetch(`http://127.0.0.1:${port}/api/admin/users/correct-locked-name`, { method: "POST" });
+    assert.equal(protectedNameCorrection.status, 401);
     const protectedVerificationReview = await fetch(`http://127.0.0.1:${port}/api/admin/verifications/review`, { method: "POST" });
     assert.equal(protectedVerificationReview.status, 401);
     const protectedDocumentReview = await fetch(`http://127.0.0.1:${port}/api/admin/verifications/document-review`, { method: "POST" });

@@ -145,13 +145,9 @@ Phase 4 adds a compound message index. After testing against a non-production Fi
 npx firebase-tools@15.32.0 deploy --only firestore:rules,firestore:indexes --project tasklink-fb027
 ```
 
-Push and server-created message notifications additionally require the Blaze plan and a separate Functions deployment:
+The deployed payment, verification, moderation, and administrator flows use the Render Admin API. They do not require a Firebase Functions deployment or the Firebase Blaze plan. The optional source under `functions/` remains for local regression tests and is not part of the Render deployment.
 
-```bash
-npx firebase-tools@15.32.0 deploy --only functions --project tasklink-fb027
-```
-
-No deployment is performed automatically by this repository.
+Render deploys the API from the `tasklink` branch using [`render.yaml`](render.yaml). Configure its service-account and cash-PIN secrets in Render; never put those values in the mobile or portal bundles.
 
 ## Verification, payment evidence, and administrator
 
@@ -183,14 +179,13 @@ The superadministrator UI receives only a sanitized moderation view rather than 
 
 Never put a service-account key in `.env` or in the Expo bundle. After provisioning, sign out and sign back in so Firebase refreshes the custom claim.
 
-To deploy only the Phase 5 callable backend while push remains deferred:
+For Firebase, deploy only the rules, indexes, and Storage rules when those change:
 
 ```bash
 npx firebase-tools@15.32.0 deploy --only firestore:rules,firestore:indexes,storage --project tasklink-fb027
-npx firebase-tools@15.32.0 deploy --only "functions:reviewWorkerVerification,functions:reviewPaymentEvidence,functions:setUserAccountStatus,functions:correctLockedFullName,functions:submitViolationReport,functions:getSuperadminOverview,functions:confirmCashPaymentReceived" --project tasklink-fb027
 ```
 
-Run the emulator tests first and deploy to a non-production Firebase project before production. Functions deployment requires the Blaze plan. The Firestore rules/indexes have been deployed to `tasklink-fb027`; the Functions commands remain documentation only and have not been run.
+Run emulator tests first and deploy to a non-production Firebase project before production. Do not deploy the legacy Firebase callable Functions for the Render-backed production path.
 
 ## Useful commands
 

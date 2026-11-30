@@ -1,11 +1,10 @@
 import { collection, doc, documentId, DocumentData, getCountFromServer, getDoc, getDocs, limit, orderBy, query, QueryConstraint, QueryDocumentSnapshot, startAfter, where } from "firebase/firestore";
-import { httpsCallable } from "firebase/functions";
 import { getDownloadURL, ref } from "firebase/storage";
-import { db, functions, storage } from "./firebase";
+import { db, storage } from "./firebase";
 import { getAdminApi, postAdminApi } from "./adminApi";
 import { AuditLog, BasicDashboardCounts, ModerationUser, Payment, PlatformFee, PlatformRevenueOverview, PortalPage, Profile, Rating, RevenueAnalyticsRangePreset, RevenueAnalyticsReport, SuperadminOverview, Task, TaskMatch, VerificationDocumentKind, VerificationRequest, ViolationReport } from "./types";
 
-function requireServices() { if (!db || !functions) throw new Error("Firebase is not configured."); return { db, functions }; }
+function requireServices() { if (!db) throw new Error("Firebase is not configured."); return { db }; }
 function records<T>(snapshot: { docs: QueryDocumentSnapshot<DocumentData>[] }) { return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as T); }
 
 export type Page<T> = { items: T[]; cursor: QueryDocumentSnapshot<DocumentData> | null; hasMore: boolean };
@@ -154,7 +153,7 @@ export async function resetDemoUser(userId: string, confirmation: string) {
   await postAdminApi("/api/admin/users/reset-demo", { userId, confirmation });
 }
 export async function correctName(userId: string, fullName: string, reason: string) {
-  await httpsCallable(requireServices().functions, "correctLockedFullName")({ userId, fullName, reason });
+  await postAdminApi("/api/admin/users/correct-locked-name", { userId, fullName, reason });
 }
 export type VerificationDocumentPreview = { url: string; mimeType: string; fileName: string };
 export async function getVerificationDocumentUrl(path: string): Promise<VerificationDocumentPreview> {

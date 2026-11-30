@@ -2,7 +2,7 @@ const express = require("express");
 const { cert, getApps, initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { FieldValue, getFirestore } = require("firebase-admin/firestore");
-const { authorityFromClaims, buildAccountStatusChange, hasSuperadminAuthority, isIdentityLocked, toModerationUser } = require("../functions/authority");
+const { authorityFromClaims, buildAccountStatusChange, buildLockedNameCorrection, hasSuperadminAuthority, isIdentityLocked, toModerationUser } = require("../functions/authority");
 const { buildIdentityReview } = require("../functions/identity");
 const {
   DEFAULT_RATE_BASIS_POINTS,
@@ -1728,6 +1728,44 @@ async function changeAccountStatus({ request, db, claims }) {
   return { ok: true, accountStatus };
 }
 
+async function correctLockedFullName({ request, db, claims }) {
+  const userId = requiredBodyString(request, "userId");
+  const fullName = requiredBodyString(request, "fullName");
+  const reason = requiredBodyString(request, "reason");
+  const evidenceReference = optionalBodyString(request, "evidenceReference");
+  const userRef = db.collection("users").doc(userId);
+  const publicRef = db.collection("publicProfiles").doc(userId);
+
+  await db.runTransaction(async (transaction) => {
+    const [userSnapshot, publicSnapshot] = await Promise.all([
+      transaction.get(userRef),
+      transaction.get(publicRef)
+    ]);
+    if (!userSnapshot.exists || !publicSnapshot.exists) {
+      throw new ApiError(404, "The account or its public profile was not found.");
+    }
+    const changedAt = nowIso();
+    let change;
+    try {
+      change = buildLockedNameCorrection({
+        actorId: claims.uid,
+        targetId: userId,
+        target: userSnapshot.data(),
+        fullName,
+        reason,
+        evidenceReference,
+        changedAt
+      });
+    } catch (error) {
+      throw new ApiError(400, error instanceof Error ? error.message : "Invalid locked-name correction.");
+    }
+    transaction.update(userRef, change.update);
+    transaction.update(publicRef, change.update);
+    transaction.set(db.collection("auditLogs").doc(), { ...change.audit, createdAt: changedAt });
+  });
+  return { ok: true, fullName: fullName.replace(/\s+/g, " ") };
+}
+
 async function deleteDocuments(db, documents) {
   const refs = [...new Map(documents.map((document) => document.ref || document).filter(Boolean).map((ref) => [ref.path, ref])).values()];
   for (let index = 0; index < refs.length; index += 400) {
@@ -2065,8 +2103,10 @@ function createServer() {
   // not a separately deployed Cloud Function.
   app.get("/api/admin/analytics", route("admin", async ({ request, db }) => {
     const preset = typeof request.query.preset === "string" ? request.query.preset : "7d";
+    const startDate = typeof request.query.startDate === "string" ? request.query.startDate : undefined;
+    const endDate = typeof request.query.endDate === "string" ? request.query.endDate : undefined;
     try {
-      return await buildPortalAnalytics(db, { preset });
+      return await buildPortalAnalytics(db, { preset, startDate, endDate });
     } catch (error) {
       if (error instanceof ApiError) throw error;
       const message = error instanceof Error ? error.message : "Unable to generate analytics.";
@@ -2101,6 +2141,7 @@ function createServer() {
     return { users: users.docs.map((document) => toModerationUser(document.id, document.data())) };
   }));
   app.post("/api/admin/moderation/account-status", route("superadmin", changeAccountStatus));
+  app.post("/api/admin/users/correct-locked-name", route("superadmin", correctLockedFullName));
   app.post("/api/admin/users/delete", route("superadmin", deleteDemoUser));
   app.post("/api/admin/users/reset-demo", route("superadmin", resetDemoUser));
   app.get("/api/admin/applications", route("superadmin", ({ request, db }) => portalCollectionPage({ request, db, collection: "taskMatches", fields: ["taskId", "workerId", "clientId", "acceptanceStatus", "proposedAmount"] })));
