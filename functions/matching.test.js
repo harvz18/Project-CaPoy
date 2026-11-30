@@ -77,7 +77,7 @@ test("unverified accounts are excluded from marketplace recommendations", () => 
 test("trusted match snapshots persist policy, score, reasons, distance, and breakdown", () => {
   const snapshot = buildMatchSnapshot(task(), worker(), Date.parse(now));
 
-  assert.equal(snapshot.matchPolicyVersion, 7);
+  assert.equal(snapshot.matchPolicyVersion, 8);
   assert.equal(snapshot.matchScore, 100);
   assert.equal(snapshot.eligible, true);
   assert.ok(snapshot.distanceKm >= 0);
@@ -106,9 +106,9 @@ test("all selected required capabilities must be present for a worker to match",
   ).eligible, true);
 });
 
-test("worker outside their preferred radius is never notified", () => {
+test("legacy radius preferences cannot expand the fixed discovery radius", () => {
   const result = scoreWorkerForTask(
-    task({ latitude: 10.8 }), worker(), Date.parse(now)
+    task({ latitude: 10.8 }), worker({ preferredRadiusKm: 50 }), Date.parse(now)
   );
   assert.equal(result.eligible, false);
 });
@@ -136,7 +136,7 @@ test("legacy saved pins keep working until a worker saves a dedicated service ar
 });
 
 test("matching notification policy is deterministic and independent from push opt-in", () => {
-  assert.equal(MATCH_POLICY_VERSION, 7);
+  assert.equal(MATCH_POLICY_VERSION, 8);
   assert.equal(
     MATCH_POLICY_WEIGHTS.skill + MATCH_POLICY_WEIGHTS.proximityMaximum +
       MATCH_POLICY_WEIGHTS.availability + MATCH_POLICY_WEIGHTS.verification,

@@ -13,6 +13,7 @@ export type LocationReading = {
 };
 
 const earthRadiusKm = 6371;
+export const FIXED_DISCOVERY_RADIUS_KM = 5;
 export const CHECK_IN_LOCATION_MAX_AGE_MS = 10 * 60 * 1000;
 export const CHECK_IN_MAX_ACCURACY_METERS = 150;
 export const LIVE_LOCATION_MIN_INTERVAL_MS = 5 * 1000;
@@ -77,13 +78,10 @@ export function isWorkerInsideTaskGeofence(worker: UserProfile | null | undefine
 
 export function isTaskWithinPreferredRadius(worker: UserProfile | null | undefined, task: Task) {
   const distanceKm = getTaskDistanceKm(worker, task);
-  const preferredRadiusKm = worker?.preferredRadiusKm;
-
-  if (distanceKm === undefined || preferredRadiusKm === undefined || preferredRadiusKm <= 0) {
+  if (distanceKm === undefined) {
     return false;
   }
-
-  return distanceKm <= preferredRadiusKm;
+  return distanceKm <= FIXED_DISCOVERY_RADIUS_KM;
 }
 
 export function formatDistance(distanceKm: number | undefined) {
@@ -170,9 +168,6 @@ export function getDiscoveryLocationIssue(worker: UserProfile | null | undefined
     longitude: worker?.serviceAreaLongitude ?? worker?.currentLongitude
   })) {
     return "Set a saved service-area pin to receive nearby job matches.";
-  }
-  if (!Number.isFinite(worker?.preferredRadiusKm) || (worker?.preferredRadiusKm as number) <= 0) {
-    return "Choose a preferred discovery radius.";
   }
   return undefined;
 }

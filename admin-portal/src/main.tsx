@@ -1310,6 +1310,7 @@ function VerificationPage({ notify }: { notify: (notice: Notice) => void }) {
                   <VerificationDocumentDecisions
                     item={item}
                     onReview={(documentKind, decision) => setModal({ kind: "verification-document", item, documentKind, decision })}
+                    onVerifyAll={() => setModal({ kind: "verification", item, decision: "Verified" })}
                   />
                 </td>
               </tr>;
@@ -1352,9 +1353,11 @@ function VerificationPage({ notify }: { notify: (notice: Notice) => void }) {
 function VerificationDocumentDecisions({
   item,
   onReview,
+  onVerifyAll,
 }: {
   item: VerificationRequest;
   onReview: (kind: VerificationDocumentKind, decision: "Verified" | "Rejected" | "Needs Resubmission") => void;
+  onVerifyAll: () => void;
 }) {
   const documents: Array<{ kind: VerificationDocumentKind; label: string; path?: string }> = [
     { kind: "valid-id", label: "Valid ID", path: item.validIdPath },
@@ -1362,7 +1365,9 @@ function VerificationDocumentDecisions({
     { kind: "medical-certificate", label: "Medical certificate", path: item.medicalCertificatePath },
     { kind: "police-clearance", label: "Police clearance", path: item.policeClearancePath },
   ];
+  const canVerifyAll = documents.every(({ kind, path }) => Boolean(path) && !["Rejected", "Needs Resubmission"].includes(item.documentReviews?.[kind]?.status || "Pending"));
   return <div className="document-decisions">
+    <button className="text-button success-text verify-all" disabled={!canVerifyAll} onClick={onVerifyAll}>Verify all eligible</button>
     {documents.map(({ kind, label, path }) => {
       const status = item.documentReviews?.[kind]?.status || "Pending";
       return <div className="document-decision" key={kind}>

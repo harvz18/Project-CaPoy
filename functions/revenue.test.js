@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const {
   buildFeeSnapshot,
   calculateServiceFee,
+  isPlatformFeeReadyForAcceptance,
   isActiveRevenueConfigurationForTask,
   isPostingBlockedByPlatformFee,
   normalizeOptionalHttpsUrl,
@@ -39,6 +40,13 @@ test("only unresolved fee-payment states block another task post", () => {
   for (const status of ["verified", "cancelled", "refund_pending", "credited", "waived"]) {
     assert.equal(isPostingBlockedByPlatformFee(status), false);
   }
+});
+
+test("a submitted receipt unlocks acceptance but not revenue verification", () => {
+  assert.equal(isPlatformFeeReadyForAcceptance("submitted_for_review"), true);
+  assert.equal(isPlatformFeeReadyForAcceptance("verified"), true);
+  assert.equal(isPlatformFeeReadyForAcceptance("pending_payment"), false);
+  assert.equal(isPlatformFeeReadyForAcceptance("rejected"), false);
 });
 
 test("only tasks created after an active revenue configuration become fee eligible", () => {

@@ -8,8 +8,10 @@ const {
   DEFAULT_RATE_BASIS_POINTS,
   buildFeeAuditEntry,
   buildFeeSnapshot,
+  isPlatformFeeReadyForAcceptance,
   isPostingBlockedByPlatformFee,
   normalizeOptionalHttpsUrl,
+  pesosToCentavos,
   shouldCreatePlatformFeeForSelection
 } = require("../functions/revenue");
 const { DOCUMENT_KINDS, calculateVerificationProgress, documentReviewsForSubmission, requestFieldByKind } = require("../functions/verificationProgress");
@@ -947,6 +949,69 @@ function assertAcceptableApplication({ clientId, client, match, task, worker, wo
   }
 }
 
+function agreedAmountForApplication(task, match) {
+  const agreedAmount = String(task.pricingMode === "bidding" ? match?.proposedAmount : task.wage || "").trim();
+  if (!agreedAmount || !Number.isFinite(Number(agreedAmount)) || Number(agreedAmount) <= 0) {
+    throw new ApiError(409, "The selected application does not have a valid agreed amount.");
+  }
+  return agreedAmount;
+}
+
+function assertFeeMatchesCandidate(fee, workerId, agreedAmount) {
+  if (fee.workerId !== workerId || fee.workerWageCentavos !== pesosToCentavos(agreedAmount)) {
+    throw new ApiError(409, "This TASKLINK service-fee payment is tied to a different applicant or agreed wage. Contact financial review instead of reusing it.");
+  }
+}
+
+async function preparePlatformFeeForAcceptance({ request, db, claims }) {
+  const taskId = requiredBodyString(request, "taskId");
+  const workerId = requiredBodyString(request, "workerId");
+  const preparedAt = nowIso();
+  let result;
+  await db.runTransaction(async (transaction) => {
+    const taskRef = db.collection("tasks").doc(taskId);
+    const matchRef = db.collection("taskMatches").doc(`${taskId}_${workerId}`);
+    const feeRef = db.collection("platformFees").doc(taskId);
+    const configRef = db.collection("platformRevenue").doc("config");
+    const [taskSnapshot, matchSnapshot, feeSnapshot, configSnapshot, clientSnapshot, workerSnapshot] = await Promise.all([
+      transaction.get(taskRef), transaction.get(matchRef), transaction.get(feeRef), transaction.get(configRef),
+      transaction.get(db.collection("users").doc(claims.uid)), transaction.get(db.collection("users").doc(workerId))
+    ]);
+    if (!taskSnapshot.exists || !matchSnapshot.exists) throw new ApiError(404, "Task or application was not found.");
+    const task = { id: taskSnapshot.id, ...taskSnapshot.data() };
+    const match = matchSnapshot.data();
+    assertAcceptableApplication({ clientId: claims.uid, client: clientSnapshot.exists ? clientSnapshot.data() : undefined, match, task, worker: workerSnapshot.exists ? workerSnapshot.data() : undefined, workerId });
+    const agreedAmount = agreedAmountForApplication(task, match);
+    const config = configSnapshot.exists ? configSnapshot.data() : undefined;
+    if (feeSnapshot.exists) {
+      const fee = feeSnapshot.data();
+      assertFeeMatchesCandidate(fee, workerId, agreedAmount);
+      result = { ok: true, created: false, feeStatus: fee.status, taskId, workerId };
+      return;
+    }
+    if (!shouldCreatePlatformFeeForSelection({ task, config, hasExistingFee: false })) {
+      result = { ok: true, created: false, feeStatus: "not_due", taskId, workerId };
+      return;
+    }
+    let fee;
+    try {
+      fee = buildFeeSnapshot({ task: { ...task, workerId, agreedAmount }, config, now: preparedAt });
+    } catch (error) {
+      throw new ApiError(409, error instanceof Error ? error.message : "The agreed worker wage cannot create a service fee.");
+    }
+    transaction.create(feeRef, fee);
+    transaction.update(db.collection("users").doc(claims.uid), { unsettledPlatformFeeCount: FieldValue.increment(1) });
+    transaction.set(db.collection("notifications").doc(`${taskId}_platform-fee-payable_${claims.uid}`), {
+      userId: claims.uid, taskId, createdBy: claims.uid, notificationType: "TASKLINK service fee payable",
+      message: `Submit the TASKLINK service-fee receipt for ${task.title || "this task"} before accepting the selected tasker.`,
+      readStatus: false, createdAt: preparedAt
+    }, { merge: true });
+    writeAudit(transaction, db, { actorId: claims.uid, action: "create_platform_fee_obligation", targetType: "payment", targetId: taskId, metadata: { feeCentavos: fee.feeCentavos, workerId, workerWageCentavos: fee.workerWageCentavos, rateBasisPoints: fee.rateBasisPoints } });
+    result = { ok: true, created: true, feeStatus: fee.status, taskId, workerId };
+  });
+  return result;
+}
+
 async function getTaskerScheduleAvailability({ request, db, claims }) {
   const taskId = requiredBodyString(request, "taskId");
   const workerId = requiredBodyString(request, "workerId");
@@ -1001,44 +1066,22 @@ async function acceptTaskApplication({ request, db, claims }) {
     if (findConflictingAssignment(assignments, task, taskId)) {
       throw new ApiError(409, "This tasker's confirmed schedule overlaps this task.");
     }
-    const agreedAmount = String(task.pricingMode === "bidding" ? match.proposedAmount : task.wage || "").trim();
-    if (!agreedAmount || !Number.isFinite(Number(agreedAmount)) || Number(agreedAmount) <= 0) {
-      throw new ApiError(409, "The selected application does not have a valid agreed amount.");
+    const agreedAmount = agreedAmountForApplication(task, match);
+    const revenueConfig = revenueConfigSnapshot.exists ? revenueConfigSnapshot.data() : undefined;
+    if (feeSnapshot.exists) {
+      const fee = feeSnapshot.data();
+      assertFeeMatchesCandidate(fee, workerId, agreedAmount);
+      if (!isPlatformFeeReadyForAcceptance(fee.status)) {
+        throw new ApiError(409, "Submit the TASKLINK service-fee receipt before accepting this tasker.");
+      }
+    } else if (shouldCreatePlatformFeeForSelection({ task, config: revenueConfig, hasExistingFee: false })) {
+      throw new ApiError(409, "Prepare and submit the TASKLINK service fee before accepting this tasker.");
     }
     transaction.update(taskRef, {
       status: "Accepted", workerId, applicantIds: [workerId], selectedMatchId: matchRef.id,
       agreedAmount, acceptedAt, updatedAt: acceptedAt
     });
     transaction.update(paymentRef, { workerId, agreedAmount, updatedAt: acceptedAt });
-    const revenueConfig = revenueConfigSnapshot.exists ? revenueConfigSnapshot.data() : undefined;
-    if (shouldCreatePlatformFeeForSelection({ task, config: revenueConfig, hasExistingFee: feeSnapshot.exists })) {
-      let fee;
-      try {
-        fee = buildFeeSnapshot({ task: { ...task, id: taskId, workerId, agreedAmount }, config: revenueConfig, now: acceptedAt });
-      } catch (error) {
-        throw new ApiError(409, error instanceof Error ? error.message : "The agreed worker wage cannot create a service fee.");
-      }
-      transaction.create(feeRef, fee);
-      transaction.update(db.collection("users").doc(claims.uid), {
-        unsettledPlatformFeeCount: FieldValue.increment(1)
-      });
-      transaction.set(db.collection("notifications").doc(`${taskId}_platform-fee-payable_${claims.uid}`), {
-        userId: claims.uid,
-        taskId,
-        createdBy: claims.uid,
-        notificationType: "TASKLINK service fee payable",
-        message: `A TASKLINK service fee is now payable for ${task.title || "this task"}. New task posts stay restricted until the fee is verified.`,
-        readStatus: false,
-        createdAt: acceptedAt
-      }, { merge: true });
-      writeAudit(transaction, db, {
-        actorId: claims.uid,
-        action: "create_platform_fee_obligation",
-        targetType: "payment",
-        targetId: taskId,
-        metadata: { feeCentavos: fee.feeCentavos, workerWageCentavos: fee.workerWageCentavos, rateBasisPoints: fee.rateBasisPoints }
-      });
-    }
     transaction.update(matchRef, { acceptanceStatus: "Accepted", hiredAt: acceptedAt, updatedAt: acceptedAt });
     allMatchesSnapshot.docs.forEach((document) => {
       const candidate = document.data();
@@ -1542,7 +1585,17 @@ async function reviewVerification({ request, db, claims }) {
       throw new ApiError(409, "A valid ID, selfie with ID, medical certificate, and police clearance are required before approval.");
     }
 
-    const documentReviews = Object.fromEntries(DOCUMENT_KINDS.map((kind) => [kind, { status: decision, reviewedAt, reviewedBy: claims.uid, reason: reason || null }]));
+    const existingReviews = verification.documentReviews || {};
+    if (decision === "Verified" && DOCUMENT_KINDS.some((kind) => ["Rejected", "Needs Resubmission"].includes(existingReviews[kind]?.status))) {
+      throw new ApiError(409, "A rejected document must be resubmitted and reviewed individually before Verify All can be used.");
+    }
+    // Verify All is deliberately additive: it verifies actual pending uploads
+    // without replacing already-reviewed document decisions or their audit data.
+    const documentReviews = Object.fromEntries(DOCUMENT_KINDS.map((kind) => [kind,
+      existingReviews[kind]?.status === "Verified"
+        ? existingReviews[kind]
+        : { status: decision, reviewedAt, reviewedBy: claims.uid, reason: reason || null }
+    ]));
     const reviewedVerification = { ...verification, documentReviews, status: decision };
     const progress = calculateVerificationProgress({ ...user, verificationStatus: decision }, reviewedVerification);
     const identityReview = buildIdentityReview(decision, reviewedAt, claims.uid);
@@ -1955,6 +2008,7 @@ function createServer() {
   app.post("/api/payments/cash/acknowledge-receipt", route("user", acknowledgeCashPaymentReceived));
   app.post("/api/payments/cash/verify-pin", route("user", verifyCashPaymentPin));
   app.post("/api/tasks/acceptance-eligibility", route("user", getTaskerScheduleAvailability));
+  app.post("/api/tasks/prepare-acceptance-fee", route("user", preparePlatformFeeForAcceptance));
   app.post("/api/tasks/accept-application", route("user", acceptTaskApplication));
   app.post("/api/verification/submit", route("user", submitVerificationRequest));
   app.post("/api/verification/progress/refresh", route("user", refreshVerificationProgress));

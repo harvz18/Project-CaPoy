@@ -273,7 +273,7 @@ export default function ProfileScreen() {
               <Feather accessibilityElementsHidden color={colors.muted} name="map-pin" size={19} />
               <View style={styles.flex}>
                 <Text numberOfLines={1} style={styles.bodyText}>{serviceArea}</Text>
-                <Text style={styles.mutedText}>{currentUser.preferredRadiusKm ? `Within ${currentUser.preferredRadiusKm} km` : "Service radius not set"}</Text>
+                <Text style={styles.mutedText}>Nearby tasks · Within 5 km</Text>
               </View>
               <Feather accessibilityElementsHidden color={colors.muted} name="chevron-right" size={20} />
             </View>

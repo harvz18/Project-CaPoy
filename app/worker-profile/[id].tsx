@@ -8,7 +8,7 @@ import { StatusBadge } from "../../src/components/StatusBadge";
 import { useApp } from "../../src/context/AppContext";
 import { useTasklinkBack } from "../../src/hooks/useTasklinkBack";
 import { verificationProgressPublicLabel } from "../../src/domain/verificationProgress";
-import { checkTaskerScheduleEligibility, TaskerScheduleEligibility } from "../../src/services/taskAcceptanceService";
+import { checkTaskerScheduleEligibility, prepareTasklinkFeeForAcceptance, TaskerScheduleEligibility } from "../../src/services/taskAcceptanceService";
 
 const palette = {
   background: "#F7FAF8",
@@ -119,6 +119,11 @@ export default function WorkerPublicProfileScreen() {
     }
     try {
       setActionError("");
+      const fee = await prepareTasklinkFeeForAcceptance(taskId, worker.id);
+      if (fee.feeStatus === "pending_payment" || fee.feeStatus === "rejected" || fee.feeStatus === "overdue") {
+        router.push(`/platform-fee/${taskId}`);
+        return;
+      }
       await updateTaskStatus(taskId, "Accepted", worker.id);
       router.replace(`/task-status/${taskId}`);
     } catch (acceptError) {

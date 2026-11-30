@@ -1,5 +1,6 @@
 const DEFAULT_RATE_BASIS_POINTS = 500; // 5.00%; 100 basis points = 1%
 const POSTING_BLOCKING_FEE_STATUSES = ["pending_payment", "submitted_for_review", "rejected"];
+const ACCEPTANCE_READY_FEE_STATUSES = ["submitted_for_review", "verified"];
 
 function pesosToCentavos(value) {
   if (typeof value !== "string" && typeof value !== "number") throw new Error("A PHP amount is required.");
@@ -57,6 +58,13 @@ function isPostingBlockedByPlatformFee(status) {
   return POSTING_BLOCKING_FEE_STATUSES.includes(status);
 }
 
+// A receipt submission is evidence, not collected revenue.  It is nevertheless
+// sufficient to let the employer proceed with the assignment; the independent
+// financial review still gates task completion.
+function isPlatformFeeReadyForAcceptance(status) {
+  return ACCEPTANCE_READY_FEE_STATUSES.includes(status);
+}
+
 function buildFeeAuditEntry({ action, status, at, actorId = "system", reason = null }) {
   return { action, status, at, actorId, reason };
 }
@@ -102,6 +110,7 @@ function buildFeeSnapshot({ task, config, now }) {
 module.exports = {
   DEFAULT_RATE_BASIS_POINTS,
   POSTING_BLOCKING_FEE_STATUSES,
+  ACCEPTANCE_READY_FEE_STATUSES,
   pesosToCentavos,
   calculateServiceFee,
   toPhp,
@@ -109,6 +118,7 @@ module.exports = {
   isActiveRevenueConfigurationForTask,
   shouldCreatePlatformFeeForSelection,
   isPostingBlockedByPlatformFee,
+  isPlatformFeeReadyForAcceptance,
   buildFeeAuditEntry,
   buildFeeSnapshot
 };

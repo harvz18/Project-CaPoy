@@ -18,8 +18,10 @@ const {
   DEFAULT_RATE_BASIS_POINTS,
   buildFeeAuditEntry,
   buildFeeSnapshot,
+  isPlatformFeeReadyForAcceptance,
   isPostingBlockedByPlatformFee,
   normalizeOptionalHttpsUrl,
+  pesosToCentavos,
   shouldCreatePlatformFeeForSelection
 } = require("./revenue");
 const {
@@ -138,6 +140,63 @@ async function hasStoredVerificationDocument(transaction, db, userId, path, kind
     && chunkLengths.reduce((total, length) => total + length, 0) === file.encodedSize;
 }
 
+function acceptedWageForMatch(task, match) {
+  const amount = String(task.pricingMode === "bidding" ? match?.proposedAmount : task.wage || "").trim();
+  if (!amount || !Number.isFinite(Number(amount)) || Number(amount) <= 0) {
+    throw new HttpsError("failed-precondition", "The selected application does not have a valid agreed amount.");
+  }
+  return amount;
+}
+
+function assertFeeMatchesAcceptedCandidate(fee, workerId, agreedAmount) {
+  if (fee.workerId !== workerId || fee.workerWageCentavos !== pesosToCentavos(agreedAmount)) {
+    throw new HttpsError("failed-precondition", "This TASKLINK service-fee payment is tied to a different applicant or agreed wage. Contact financial review instead of reusing it.");
+  }
+}
+
+exports.preparePlatformFeeForAcceptance = onCall({ region: REGION }, async (request) => {
+  const clientId = requireSignedIn(request);
+  const taskId = requiredString(request.data?.taskId, "taskId");
+  const workerId = requiredString(request.data?.workerId, "workerId");
+  const db = getFirestore();
+  const preparedAt = nowIso();
+  let result;
+  await db.runTransaction(async (transaction) => {
+    const taskRef = db.collection("tasks").doc(taskId);
+    const matchRef = db.collection("taskMatches").doc(`${taskId}_${workerId}`);
+    const feeRef = db.collection("platformFees").doc(taskId);
+    const [taskSnapshot, matchSnapshot, feeSnapshot, configSnapshot, clientSnapshot, workerSnapshot] = await Promise.all([
+      transaction.get(taskRef), transaction.get(matchRef), transaction.get(feeRef),
+      transaction.get(db.collection("platformRevenue").doc("config")), transaction.get(db.collection("users").doc(clientId)), transaction.get(db.collection("users").doc(workerId))
+    ]);
+    if (!taskSnapshot.exists || !matchSnapshot.exists || !workerSnapshot.exists) throw new HttpsError("not-found", "Task, application, or tasker was not found.");
+    const task = { id: taskSnapshot.id, ...taskSnapshot.data() };
+    const match = matchSnapshot.data();
+    if (!clientSnapshot.exists || clientSnapshot.data().role !== "client" || task.clientId !== clientId || task.status !== "Applied" || task.workerId || match.workerId !== workerId || match.acceptanceStatus !== "Applied") {
+      throw new HttpsError("failed-precondition", "This application is no longer available for acceptance.");
+    }
+    const agreedAmount = acceptedWageForMatch(task, match);
+    if (feeSnapshot.exists) {
+      const fee = feeSnapshot.data();
+      assertFeeMatchesAcceptedCandidate(fee, workerId, agreedAmount);
+      result = { ok: true, created: false, feeStatus: fee.status, taskId, workerId };
+      return;
+    }
+    const config = configSnapshot.exists ? configSnapshot.data() : undefined;
+    if (!shouldCreatePlatformFeeForSelection({ task, config, hasExistingFee: false })) {
+      result = { ok: true, created: false, feeStatus: "not_due", taskId, workerId };
+      return;
+    }
+    const fee = buildFeeSnapshot({ task: { ...task, workerId, agreedAmount }, config, now: preparedAt });
+    transaction.create(feeRef, fee);
+    transaction.update(db.collection("users").doc(clientId), { unsettledPlatformFeeCount: FieldValue.increment(1) });
+    transaction.set(db.collection("notifications").doc(`${taskId}_platform-fee-payable_${clientId}`), { userId: clientId, taskId, createdBy: clientId, notificationType: "TASKLINK service fee payable", message: `Submit the TASKLINK service-fee receipt for ${task.title || "this task"} before accepting the selected tasker.`, readStatus: false, createdAt: preparedAt }, { merge: true });
+    writeAudit(transaction, db, { actorId: clientId, action: "create_platform_fee_obligation", targetType: "payment", targetId: taskId, metadata: { feeCentavos: fee.feeCentavos, workerId, workerWageCentavos: fee.workerWageCentavos, rateBasisPoints: fee.rateBasisPoints } });
+    result = { ok: true, created: true, feeStatus: fee.status, taskId, workerId };
+  });
+  return result;
+});
+
 exports.acceptTaskApplication = onCall({ region: REGION }, async (request) => {
   const clientId = requireSignedIn(request);
   const taskId = requiredString(request.data?.taskId, "taskId");
@@ -181,45 +240,22 @@ exports.acceptTaskApplication = onCall({ region: REGION }, async (request) => {
     }
 
     const allMatches = await transaction.get(db.collection("taskMatches").where("taskId", "==", taskId));
-    const agreedAmount = task.pricingMode === "bidding" ? match.proposedAmount : task.wage;
-    if (!agreedAmount || Number(agreedAmount) <= 0) {
-      throw new HttpsError("failed-precondition", "The selected application does not have a valid agreed amount.");
+    const agreedAmount = acceptedWageForMatch(task, match);
+    const revenueConfig = revenueConfigSnapshot.exists ? revenueConfigSnapshot.data() : undefined;
+    if (feeSnapshot.exists) {
+      const fee = feeSnapshot.data();
+      assertFeeMatchesAcceptedCandidate(fee, workerId, agreedAmount);
+      if (!isPlatformFeeReadyForAcceptance(fee.status)) {
+        throw new HttpsError("failed-precondition", "Submit the TASKLINK service-fee receipt before accepting this tasker.");
+      }
+    } else if (shouldCreatePlatformFeeForSelection({ task, config: revenueConfig, hasExistingFee: false })) {
+      throw new HttpsError("failed-precondition", "Prepare and submit the TASKLINK service fee before accepting this tasker.");
     }
     transaction.update(taskRef, {
       status: "Accepted", workerId, applicantIds: [workerId], selectedMatchId: matchRef.id,
       agreedAmount: String(agreedAmount), acceptedAt, updatedAt: acceptedAt
     });
     transaction.update(paymentRef, { workerId, agreedAmount: String(agreedAmount), updatedAt: acceptedAt });
-    const revenueConfig = revenueConfigSnapshot.exists ? revenueConfigSnapshot.data() : undefined;
-    if (shouldCreatePlatformFeeForSelection({ task, config: revenueConfig, hasExistingFee: feeSnapshot.exists })) {
-      let fee;
-      try {
-        fee = buildFeeSnapshot({
-          task: { ...task, id: taskId, workerId, agreedAmount: String(agreedAmount) },
-          config: revenueConfig,
-          now: acceptedAt
-        });
-      } catch (error) {
-        throw new HttpsError("failed-precondition", error instanceof Error ? error.message : "The agreed worker wage cannot create a service fee.");
-      }
-      transaction.create(feeRef, fee);
-      transaction.update(db.collection("users").doc(clientId), {
-        unsettledPlatformFeeCount: FieldValue.increment(1)
-      });
-      transaction.set(db.collection("notifications").doc(`${taskId}_platform-fee-payable_${clientId}`), {
-        userId: clientId, taskId, createdBy: clientId,
-        notificationType: "TASKLINK service fee payable",
-        message: `A TASKLINK service fee is now payable for ${task.title || "this task"}. New task posts stay restricted until the fee is verified.`,
-        readStatus: false, createdAt: acceptedAt
-      }, { merge: true });
-      writeAudit(transaction, db, {
-        actorId: clientId,
-        action: "create_platform_fee_obligation",
-        targetType: "payment",
-        targetId: taskId,
-        metadata: { feeCentavos: fee.feeCentavos, workerWageCentavos: fee.workerWageCentavos, rateBasisPoints: fee.rateBasisPoints }
-      });
-    }
     allMatches.docs.forEach((document) => {
       const candidate = document.data();
       if (candidate.acceptanceStatus !== "Applied") return;

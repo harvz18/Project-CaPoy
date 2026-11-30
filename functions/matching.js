@@ -1,5 +1,6 @@
 const EARTH_RADIUS_KM = 6371;
-const MATCH_POLICY_VERSION = 7;
+const DISCOVERY_RADIUS_KM = 5;
+const MATCH_POLICY_VERSION = 8;
 const MATCH_POLICY_WEIGHTS = Object.freeze({
   skill: 50,
   proximityMinimum: 15,
@@ -65,7 +66,7 @@ function scoreWorkerForTask(task, worker, now = Date.now()) {
   const serviceLatitude = hasSavedServiceArea ? worker.serviceAreaLatitude : worker.currentLatitude;
   const serviceLongitude = hasSavedServiceArea ? worker.serviceAreaLongitude : worker.currentLongitude;
   const distance = distanceKm(serviceLatitude, serviceLongitude, task.latitude, task.longitude);
-  const radius = worker.preferredRadiusKm || 0;
+  const radius = DISCOVERY_RADIUS_KM;
   const activeAccount = !["suspended", "deleted"].includes(worker.accountStatus);
   reasons.push(approvedIdentity ? "Verified account." : "Unverified account.");
   if (worker.role !== "worker") reasons.push("Only tasker profiles can be matched.");
@@ -73,11 +74,11 @@ function scoreWorkerForTask(task, worker, now = Date.now()) {
   if (!capabilityMatch) reasons.push(`Missing required capability: ${missingCapabilities.join(", ")}.`);
   if (!openTask) reasons.push("Task is not open for applications.");
   if (!unexpiredTask) reasons.push("Task has expired.");
-  if (distance === undefined || radius <= 0) reasons.push("A saved service-area pin and preferred radius are required.");
-  if (distance !== undefined && radius > 0 && distance > radius) reasons.push(`Task is outside the worker's ${radius} km preferred radius.`);
+  if (distance === undefined) reasons.push("A saved service-area pin is required.");
+  if (distance !== undefined && distance > radius) reasons.push(`Task is outside the fixed ${radius} km discovery radius.`);
   const eligible = worker.role === "worker" && activeAccount &&
     approvedIdentity && capabilityMatch && openTask && unexpiredTask &&
-    distance !== undefined && radius > 0 && distance <= radius;
+    distance !== undefined && distance <= radius;
   if (!eligible) return { eligible: false, score: 0, distanceKm: distance, reasons };
   const proximityRatio = Math.max(0, Math.min(1, 1 - (distance / radius)));
   const proximity = MATCH_POLICY_WEIGHTS.proximityMinimum + Math.round(
@@ -95,7 +96,7 @@ function scoreWorkerForTask(task, worker, now = Date.now()) {
   const score = Object.values(breakdown).reduce((total, points) => total + points, 0);
 
   reasons.push(`Matches ${required.join(", ") || task.category}.`);
-  reasons.push(`${distance.toFixed(1)} km away within the ${radius} km preferred radius.`);
+  reasons.push(`${distance.toFixed(1)} km away within the fixed ${radius} km discovery radius.`);
   reasons.push(currentlyAvailable
     ? "Currently available for new work."
     : "Availability is limited; schedule conflicts are checked before acceptance.");
@@ -124,6 +125,7 @@ function matchingNotificationsEnabled(preferences) {
 
 module.exports = {
   MATCH_POLICY_VERSION,
+  DISCOVERY_RADIUS_KM,
   MATCH_POLICY_WEIGHTS,
   buildMatchSnapshot,
   matchingNotificationId,

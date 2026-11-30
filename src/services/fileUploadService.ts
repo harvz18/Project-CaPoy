@@ -253,7 +253,9 @@ async function pickAndUploadPrivatePaymentFile(
     });
   }
   const path = createFirestorePaymentProofPath(taskId, party);
-  return { name: file.name, path };
+  // Keep a local URI for an immediate, device-compatible preview. The caller
+  // still submits only the private canonical path to the trusted backend.
+  return { name: file.name, path, uri: file.uri, mimeType: file.mimeType };
 }
 
 export function pickAndUploadPaymentProof(taskId: string, party: Exclude<PaymentProofParty, "worker-gcash-qr">, source: UploadSource = "library") {

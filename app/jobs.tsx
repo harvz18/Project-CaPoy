@@ -677,7 +677,7 @@ export default function JobsScreen() {
                 center={mapCenter}
                 markers={mapTasks.map((task) => ({ id: task.id, latitude: task.latitude as number, longitude: task.longitude as number, title: task.title }))}
                 onMarkerPress={(marker) => setSelectedMapTaskId(marker.id)}
-                radiusMeters={(currentUser?.preferredRadiusKm ?? 0) * 1000 || undefined}
+                radiusMeters={5000}
                 height={MAP_HEIGHT}
               />
               <Pressable
@@ -878,7 +878,7 @@ export default function JobsScreen() {
               interactive
               markers={mapTasks.map((task) => ({ id: task.id, latitude: task.latitude as number, longitude: task.longitude as number, title: task.title }))}
               onMarkerPress={(marker) => setSelectedMapTaskId(marker.id)}
-              radiusMeters={(currentUser?.preferredRadiusKm ?? 0) * 1000 || undefined}
+              radiusMeters={5000}
               height={fullscreenMapHeight}
             />
             <Pressable

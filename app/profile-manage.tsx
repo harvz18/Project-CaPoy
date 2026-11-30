@@ -41,11 +41,6 @@ const palette = {
 };
 
 const skillOptions = workerCapabilities;
-const workerRadiusOptions = [
-  { label: "Nearby", value: "2", helper: "Best for quick nearby tasks" },
-  { label: "Barangay", value: "5", helper: "Covers nearby barangays" },
-  { label: "Wide area", value: "10", helper: "Shows tasks within a broader radius" }
-];
 const validIdTypes = [
   "Philippine Identification (PhilSys) ID / ePhilID",
   "Driver's License (LTO)",
@@ -137,7 +132,6 @@ export function ProfileManagementContent({
   const [serviceAreaLongitude, setServiceAreaLongitude] = useState(String(currentUser?.serviceAreaLongitude ?? currentUser?.currentLongitude ?? ""));
   const [serviceAreaUpdatedAt, setServiceAreaUpdatedAt] = useState(currentUser?.serviceAreaUpdatedAt ?? currentUser?.locationUpdatedAt);
   const [locationMessage, setLocationMessage] = useState("");
-  const [preferredRadiusKm, setPreferredRadiusKm] = useState(String(currentUser?.preferredRadiusKm ?? 5));
   const [skillDropdownOpen, setSkillDropdownOpen] = useState(false);
   const [skillDraft, setSkillDraft] = useState<string[]>([]);
   const [validIdTypePickerOpen, setValidIdTypePickerOpen] = useState(false);
@@ -174,7 +168,6 @@ export function ProfileManagementContent({
       : section === "service"
         ? parseCoordinate(serviceAreaLatitude) !== (currentUser?.serviceAreaLatitude ?? currentUser?.currentLatitude)
           || parseCoordinate(serviceAreaLongitude) !== (currentUser?.serviceAreaLongitude ?? currentUser?.currentLongitude)
-          || Number(preferredRadiusKm) !== (currentUser?.preferredRadiusKm ?? 5)
         : section === "verification" ? documentsChanged : false;
 
   useEffect(() => {
@@ -242,7 +235,6 @@ export function ProfileManagementContent({
         serviceAreaUpdatedAt: currentUser?.role === "worker" && hasSavedServiceArea
           ? serviceAreaUpdatedAt ?? new Date().toISOString()
           : undefined,
-        preferredRadiusKm: currentUser?.role === "worker" ? Number(preferredRadiusKm) || 5 : undefined,
         businessName: currentUser?.role === "client" ? bio : undefined
       });
       setAddressChanged(false);
@@ -619,30 +611,16 @@ export function ProfileManagementContent({
                 interactive
                 markers={mapCenter ? [{ id: "selected", ...mapCenter, title: "Your saved location" }] : []}
                 onSelectCoordinate={selectMapCoordinate}
-                radiusMeters={(Number(preferredRadiusKm) || 0) * 1000}
+                radiusMeters={5000}
                 height={260}
               />
               <Text style={styles.helperText}>Move or zoom the map, then tap or click to place your saved matching-area pin. Drag the pin to adjust it.</Text>
               <Text style={styles.helperText}>Smart Match uses this saved pin, not your live device location. Live GPS is requested only when starting or tracking an accepted task.</Text>
               {locationMessage ? <Text style={styles.locationMessage}>{locationMessage}</Text> : null}
 
-              <View style={styles.radiusGrid}>
-                {workerRadiusOptions.map((option) => {
-                  const selected = preferredRadiusKm === option.value;
-                  return (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityState={{ selected }}
-                      key={option.value}
-                      onPress={() => setPreferredRadiusKm(option.value)}
-                      style={[styles.radiusCard, selected && styles.radiusCardSelected]}
-                    >
-                      <Text style={[styles.radiusTitle, selected && styles.radiusTitleSelected]}>{option.label}</Text>
-                      <Text style={[styles.radiusValue, selected && styles.radiusValueSelected]}>{option.value} km</Text>
-                      <Text style={[styles.radiusHelper, selected && styles.radiusHelperSelected]}>{option.helper}</Text>
-                    </Pressable>
-                  );
-                })}
+              <View style={styles.fixedRadiusNotice}>
+                <Text style={styles.fixedRadiusTitle}>Nearby tasks · Within 5 km</Text>
+                <Text style={styles.helperText}>TASKLINK uses a fixed 5 km discovery radius from your saved service-area pin.</Text>
               </View>
             </View> : null}
 
@@ -1078,6 +1056,8 @@ const styles = StyleSheet.create({
   areaPresetChipSelected: { backgroundColor: palette.primary, borderColor: palette.primary },
   areaPresetText: { color: palette.muted, fontSize: 12, lineHeight: 16, fontWeight: "900" },
   areaPresetTextSelected: { color: palette.white },
+  fixedRadiusNotice: { borderColor: palette.primary, borderRadius: 10, borderWidth: 1, backgroundColor: "#E5F1EE", gap: 3, padding: 12 },
+  fixedRadiusTitle: { color: palette.primary, fontSize: 14, fontWeight: "900" },
   radiusGrid: { gap: 8 },
   radiusCard: { minHeight: 64, borderRadius: 10, borderWidth: 1, borderColor: palette.outlineVariant, backgroundColor: palette.surfaceLow, padding: 12 },
   radiusCardSelected: { borderColor: palette.primary, backgroundColor: "#E5F1EE" },

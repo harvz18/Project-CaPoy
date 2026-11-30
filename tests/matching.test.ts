@@ -32,8 +32,8 @@ test("a qualified nearby worker receives a predictable perfect score", () => {
   assert.equal(result.eligible, true);
   assert.equal(result.score, 100);
   assert.ok((result.distanceKm ?? 1) < 0.1);
-  assert.ok(result.reasons.some((reason) => reason.includes("preferred radius")));
-  assert.equal(MATCH_POLICY_VERSION, 7);
+  assert.ok(result.reasons.some((reason) => reason.includes("fixed 5 km discovery radius")));
+  assert.equal(MATCH_POLICY_VERSION, 8);
   assert.deepEqual(result.breakdown, {
     skill: 50,
     proximity: 35,
@@ -96,10 +96,15 @@ test("all selected required capabilities must be present for a worker to match",
   assert.equal(scoreWorkerForTask(multiCapabilityTask, worker({ capabilities: ["Cleaning", "Errands"] }), Date.parse(now)).skillMatched, true);
 });
 
-test("a task outside the preferred radius is not eligible", () => {
+test("a task outside the fixed discovery radius is not eligible", () => {
   const result = scoreWorkerForTask(task({ latitude: 10.8 }), worker(), Date.parse(now));
   assert.equal(result.eligible, false);
-  assert.ok(result.reasons.some((reason) => reason.includes("outside the worker's")));
+  assert.ok(result.reasons.some((reason) => reason.includes("outside the fixed 5 km")));
+});
+
+test("legacy radius preferences cannot expand the fixed discovery radius", () => {
+  const result = scoreWorkerForTask(task({ latitude: 10.8 }), worker({ preferredRadiusKm: 50 }), Date.parse(now));
+  assert.equal(result.eligible, false);
 });
 
 test("task recommendations put the strongest eligible match first", () => {

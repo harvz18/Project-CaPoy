@@ -7,6 +7,7 @@ import { AppText as Text, AppTextInput as TextInput } from "../../src/components
 import { useApp } from "../../src/context/AppContext";
 import { pickAndUploadPlatformFeeProof } from "../../src/services/fileUploadService";
 import { submitPlatformFeePayment, subscribeToPlatformFee } from "../../src/services/platformRevenueService";
+import { acceptTaskerApplication } from "../../src/services/taskAcceptanceService";
 import { PlatformFee } from "../../src/types";
 
 const actionableStatuses: PlatformFee["status"][] = ["pending_payment", "rejected", "overdue"];
@@ -18,6 +19,9 @@ export default function PlatformFeeScreen() {
   const [fee, setFee] = useState<PlatformFee>();
   const [reference, setReference] = useState("");
   const [receiptPath, setReceiptPath] = useState("");
+  const [receiptName, setReceiptName] = useState("");
+  const [receiptUri, setReceiptUri] = useState("");
+  const [receiptMimeType, setReceiptMimeType] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -37,10 +41,27 @@ export default function PlatformFeeScreen() {
       const uploaded = await pickAndUploadPlatformFeeProof(id);
       if (uploaded) {
         setReceiptPath(uploaded.path);
+        setReceiptName(uploaded.name);
+        setReceiptUri(uploaded.uri);
+        setReceiptMimeType(uploaded.mimeType);
         setMessage("Receipt uploaded privately. Enter the GCash reference and submit it for review.");
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to upload receipt.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function continueAcceptance() {
+    if (!id || !fee?.workerId) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await acceptTaskerApplication(id, fee.workerId);
+      router.replace(`/task-status/${id}`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to accept the selected tasker.");
     } finally {
       setBusy(false);
     }
@@ -106,8 +127,17 @@ export default function PlatformFeeScreen() {
             {canSubmit ? (
               <>
                 <Pressable accessibilityRole="button" disabled={busy} onPress={() => void upload()} style={[styles.outline, busy && styles.disabled]}>
-                  <Text style={styles.outlineText}>{receiptPath ? "Receipt uploaded" : "Upload GCash receipt"}</Text>
+                  <Text style={styles.outlineText}>{receiptPath ? "Replace GCash receipt" : "Upload GCash receipt"}</Text>
                 </Pressable>
+                {receiptUri ? <>
+                  {receiptMimeType.startsWith("image/") ? <Image accessibilityLabel="Selected TASKLINK fee receipt" resizeMode="contain" source={{ uri: receiptUri }} style={styles.receiptPreview} /> : <Text style={styles.note}>PDF selected: preview is available to authorized financial reviewers after submission.</Text>}
+                  <View style={styles.receiptRow}>
+                    <Text numberOfLines={1} style={styles.receiptName}>{receiptName || "Selected receipt"}</Text>
+                    <Pressable accessibilityRole="button" disabled={busy} onPress={() => { setReceiptPath(""); setReceiptName(""); setReceiptUri(""); setReceiptMimeType(""); }}>
+                      <Text style={styles.removeText}>Remove</Text>
+                    </Pressable>
+                  </View>
+                </> : null}
                 <TextInput
                   accessibilityLabel="GCash transaction reference"
                   autoCapitalize="characters"
@@ -123,6 +153,12 @@ export default function PlatformFeeScreen() {
                 </Pressable>
               </>
             ) : null}
+            {fee.status === "submitted_for_review" && fee.workerId ? <>
+              <Text style={styles.note}>Receipt submitted. Superadmin verification continues separately; you may now accept the selected tasker.</Text>
+              <Pressable accessibilityRole="button" disabled={busy} onPress={() => void continueAcceptance()} style={[styles.button, busy && styles.disabled]}>
+                <Text style={styles.buttonText}>{busy ? "Please wait..." : "Accept Worker"}</Text>
+              </Pressable>
+            </> : null}
           </View>
         )}
         {message ? <Text accessibilityRole="alert" style={styles.message}>{message}</Text> : null}
@@ -168,6 +204,10 @@ const styles = StyleSheet.create({
   gcashNumber: { color: "#181C1C", fontSize: 18, fontWeight: "900" },
   copyText: { color: "#005C55", fontSize: 12, fontWeight: "900" },
   qrImage: { alignSelf: "center", backgroundColor: "#FFF", borderRadius: 8, height: 220, width: "100%" },
+  receiptPreview: { alignSelf: "center", backgroundColor: "#F1F4F3", borderRadius: 8, height: 180, width: "100%" },
+  receiptRow: { alignItems: "center", flexDirection: "row", gap: 12, justifyContent: "space-between" },
+  receiptName: { color: "#3E4947", flex: 1, fontSize: 12, fontWeight: "700" },
+  removeText: { color: "#BA1A1A", fontSize: 13, fontWeight: "900" },
   status: { color: "#181C1C", fontWeight: "800" },
   input: { backgroundColor: "#FFF", borderColor: "#BDC9C6", borderRadius: 8, borderWidth: 1, color: "#181C1C", minHeight: 48, paddingHorizontal: 12 },
   button: { alignItems: "center", backgroundColor: "#005C55", borderRadius: 8, justifyContent: "center", minHeight: 48 },
