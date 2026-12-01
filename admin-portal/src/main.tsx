@@ -1338,10 +1338,10 @@ function IdentityCredentialCell({ item, kind, label, path, onView, onReview }: {
     <strong>{label}</strong>
     <span className="credential-status">{status}</span>
     <button className="text-button" onClick={() => onView({ path, label })}>View document</button>
+    <button className="text-button request-update" disabled={status === "Verified"} onClick={() => onReview(kind, "Needs Resubmission")}>Request update</button>
     <div className="credential-actions">
       <button className="text-button success-text" disabled={status === "Verified"} onClick={() => onReview(kind, "Verified")}>Verify</button>
       <button className="text-button danger-text" disabled={status === "Verified"} onClick={() => onReview(kind, "Rejected")}>Reject</button>
-      <button className="text-button request-update" disabled={status === "Verified"} onClick={() => onReview(kind, "Needs Resubmission")}>Request update</button>
     </div>
   </div>;
 }
