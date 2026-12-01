@@ -1061,6 +1061,12 @@ async function acceptTaskApplication({ request, db, claims }) {
     const match = matchSnapshot.exists ? matchSnapshot.data() : undefined;
     const client = clientSnapshot.exists ? clientSnapshot.data() : undefined;
     const worker = workerSnapshot.exists ? workerSnapshot.data() : undefined;
+    // Callable retries are expected after a slow connection.  Once this exact
+    // selection has committed, report success instead of replaying the
+    // application, availability, notification, or rejection writes.
+    if (task.status === "Accepted" && task.clientId === claims.uid && client?.role === "client" && task.workerId === workerId) {
+      return;
+    }
     assertAcceptableApplication({ clientId: claims.uid, client, match, task, worker, workerId });
     const assignments = assignmentsSnapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
     if (findConflictingAssignment(assignments, task, taskId)) {
@@ -1107,6 +1113,48 @@ async function acceptTaskApplication({ request, db, claims }) {
     writeAudit(transaction, db, { actorId: claims.uid, action: "accept_task_application", targetType: "task", targetId: taskId, metadata: { workerId } });
   });
   return { ok: true, status: "Accepted" };
+}
+
+/**
+ * This is the pre-acceptance hand-off used by the employer's Accept button.
+ * Receipt persistence and acceptance deliberately remain separate trusted
+ * transactions: a receipt must survive a later availability conflict, while
+ * a retry must never ask the employer to pay a second time.
+ */
+async function submitPlatformFeeAndAccept({ request, db, claims }) {
+  const taskId = requiredBodyString(request, "taskId");
+  const workerId = requiredBodyString(request, "workerId");
+  const feeSnapshot = await db.collection("platformFees").doc(taskId).get();
+  if (!feeSnapshot.exists) throw new ApiError(404, "No TASKLINK service fee is due for this task.");
+  const fee = feeSnapshot.data();
+  if (fee.employerId !== claims.uid) throw new ApiError(403, "Only the employer can submit this service-fee payment.");
+  if (fee.workerId !== workerId) {
+    throw new ApiError(409, "This TASKLINK service-fee payment is tied to a different applicant. Do not submit another payment.");
+  }
+
+  const requiresSubmission = ["pending_payment", "rejected", "overdue"].includes(fee.status);
+  if (requiresSubmission) {
+    // submitPlatformFee validates the private receipt path and reference in a
+    // transaction before changing the status to submitted_for_review.
+    await submitPlatformFee({ request, db, claims });
+  } else if (!isPlatformFeeReadyForAcceptance(fee.status)) {
+    throw new ApiError(409, "This TASKLINK service-fee payment cannot be used to accept a tasker.");
+  }
+
+  try {
+    const acceptance = await acceptTaskApplication({ request, db, claims });
+    return { ...acceptance, paymentSubmitted: true, acceptancePending: false };
+  } catch (error) {
+    // The receipt is already a durable, reviewable financial record.  Do not
+    // roll it back or make the employer upload/pay again; expose an explicit
+    // retry state to the same popup instead.
+    return {
+      ok: false,
+      paymentSubmitted: true,
+      acceptancePending: true,
+      message: error instanceof Error ? error.message : "Worker acceptance could not be completed."
+    };
+  }
 }
 
 async function hasStoredVerificationDocument(transaction, db, userId, path, kind) {
@@ -2047,6 +2095,7 @@ function createServer() {
   app.post("/api/payments/cash/verify-pin", route("user", verifyCashPaymentPin));
   app.post("/api/tasks/acceptance-eligibility", route("user", getTaskerScheduleAvailability));
   app.post("/api/tasks/prepare-acceptance-fee", route("user", preparePlatformFeeForAcceptance));
+  app.post("/api/tasks/submit-fee-and-accept", route("user", submitPlatformFeeAndAccept));
   app.post("/api/tasks/accept-application", route("user", acceptTaskApplication));
   app.post("/api/verification/submit", route("user", submitVerificationRequest));
   app.post("/api/verification/progress/refresh", route("user", refreshVerificationProgress));

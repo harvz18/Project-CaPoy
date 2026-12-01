@@ -101,7 +101,9 @@ export default function PostTaskScreen() {
   const [formErrors, setFormErrors] = useState<Partial<Record<TaskPostingField, string>>>({});
   const [overviewOpen, setOverviewOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
+  const [postingTask, setPostingTask] = useState(false);
   const formScrollRef = useRef<ScrollViewInstance>(null);
+  const postTaskInFlightRef = useRef(false);
   const mapCenter = parseCoordinate(latitude) !== undefined && parseCoordinate(longitude) !== undefined
     ? { latitude: parseCoordinate(latitude) as number, longitude: parseCoordinate(longitude) as number }
     : undefined;
@@ -292,6 +294,12 @@ export default function PostTaskScreen() {
   }
 
   async function handlePostTask() {
+    // `actionLoading` changes only after the context action starts. Keep this
+    // local latch around the fee preflight as well, so fast double taps cannot
+    // begin two independent task-creation requests.
+    if (postTaskInFlightRef.current) return;
+    postTaskInFlightRef.current = true;
+    setPostingTask(true);
     try {
       try {
         const eligibility = await checkTaskPostingFeeEligibility();
@@ -318,6 +326,9 @@ export default function PostTaskScreen() {
       setSuccessOpen(true);
     } catch {
       // AppContext exposes the readable error message.
+    } finally {
+      setPostingTask(false);
+      postTaskInFlightRef.current = false;
     }
   }
 
@@ -748,12 +759,12 @@ export default function PostTaskScreen() {
       <View style={[styles.bottomAction, { bottom: 58 + Math.max(insets.bottom, 10), paddingBottom: 16 }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: actionLoading }}
-          disabled={actionLoading}
+          accessibilityState={{ disabled: actionLoading || postingTask }}
+          disabled={actionLoading || postingTask}
           onPress={openOverview}
-          style={({ pressed }) => [styles.postButton, actionLoading && styles.disabled, pressed && styles.pressed]}
+          style={({ pressed }) => [styles.postButton, (actionLoading || postingTask) && styles.disabled, pressed && !postingTask && styles.pressed]}
         >
-          <Text style={styles.postButtonText}>{actionLoading ? "Posting..." : "Review Task"}</Text>
+          <Text style={styles.postButtonText}>{actionLoading || postingTask ? "Posting..." : "Review Task"}</Text>
         </Pressable>
       </View>
 
@@ -807,14 +818,14 @@ export default function PostTaskScreen() {
         </SafeAreaView>
       </Modal>
 
-      <Modal animationType="slide" visible={overviewOpen} onRequestClose={() => setOverviewOpen(false)}>
+      <Modal animationType="slide" visible={overviewOpen} onRequestClose={() => { if (!postingTask) setOverviewOpen(false); }}>
         <SafeAreaView style={styles.mapModalSafeArea} edges={["top", "left", "right"]}>
           <View style={styles.mapModalHeader}>
             <View>
               <Text style={styles.mapModalTitle}>Task Overview</Text>
               <Text style={styles.mapModalSubtitle}>Review the details before posting. Use Back to make changes.</Text>
             </View>
-            <Pressable accessibilityLabel="Return to task form" accessibilityRole="button" onPress={() => setOverviewOpen(false)} style={styles.modalCloseButton}>
+            <Pressable accessibilityLabel="Return to task form" accessibilityRole="button" disabled={postingTask} onPress={() => setOverviewOpen(false)} style={[styles.modalCloseButton, postingTask && styles.disabled]}>
               <Text style={styles.modalCloseText}>Back</Text>
             </Pressable>
           </View>
@@ -833,8 +844,8 @@ export default function PostTaskScreen() {
             {perksText.trim() ? <OverviewRow label="Perks" value={perksText} /> : null}
             <OverviewRow label="Payment method" value={paymentMethod} />
             {error ? <Text accessibilityRole="alert" style={styles.fieldError}>{error}</Text> : null}
-            <Pressable accessibilityRole="button" accessibilityState={{ disabled: actionLoading }} disabled={actionLoading} onPress={handlePostTask} style={[styles.postButton, actionLoading && styles.disabled]}>
-              <Text style={styles.postButtonText}>{actionLoading ? "Posting..." : "Confirm & Post Task"}</Text>
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: actionLoading || postingTask }} disabled={actionLoading || postingTask} onPress={handlePostTask} style={[styles.postButton, (actionLoading || postingTask) && styles.disabled]}>
+              <Text style={styles.postButtonText}>{actionLoading || postingTask ? "Posting..." : "Confirm & Post Task"}</Text>
             </Pressable>
           </ScrollView>
         </SafeAreaView>

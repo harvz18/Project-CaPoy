@@ -57,6 +57,7 @@ export default function WorkerDashboardScreen() {
   const [mapOverlayViewport, setMapOverlayViewport] = useState<{ width: number; height: number }>();
   const [selectedMapTaskId, setSelectedMapTaskId] = useState<string>();
   const [actionMessage, setActionMessage] = useState("");
+  const [quickApplyingTaskId, setQuickApplyingTaskId] = useState<string>();
   const [tabRowWidth, setTabRowWidth] = useState(0);
   const [bestFitCardHeight, setBestFitCardHeight] = useState(0);
   const [visibleTopOpportunityCount, setVisibleTopOpportunityCount] = useState(TOP_OPPORTUNITY_PAGE_SIZE);
@@ -66,13 +67,14 @@ export default function WorkerDashboardScreen() {
   const applicationsOverlayScale = useRef(new Animated.Value(0.82)).current;
   const applicationsOverlayClosingRef = useRef(false);
   const mapOverlayClosingRef = useRef(false);
+  const quickApplyInFlightRef = useRef(false);
   const mapOverlayProgress = useRef(new Animated.Value(0)).current;
   const mapPanelRef = useRef<ComponentRef<typeof View>>(null);
   const applicationBlurTargetRef = useRef<ComponentRef<typeof View>>(null);
   const homeScrollRef = useRef<ScrollViewInstance>(null);
   const { height: viewportHeight, width: viewportWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const { actionLoading, currentUser, tasks, ratings, acceptTask, retryDataSync } = useApp();
+  const { currentUser, tasks, ratings, acceptTask, retryDataSync } = useApp();
   const { onRefresh, refreshing } = usePullToRefresh(retryDataSync);
   const postedTasks = tasks.filter(isTaskOpenForApplications);
   const rankedPostedTasks = currentUser ? rankTasksForWorker(postedTasks, currentUser) : [];
@@ -306,12 +308,18 @@ export default function WorkerDashboardScreen() {
   const selectedMapTask = postedTasks.find((task) => task.id === selectedMapTaskId);
 
   async function handleQuickApply(task: Task) {
+    if (quickApplyInFlightRef.current) return;
+    quickApplyInFlightRef.current = true;
     try {
       setActionMessage("");
+      setQuickApplyingTaskId(task.id);
       await acceptTask(task.id);
       router.push(`/task-status/${task.id}`);
     } catch (applyError) {
       setActionMessage(applyError instanceof Error ? applyError.message : "Unable to submit this application.");
+    } finally {
+      setQuickApplyingTaskId(undefined);
+      quickApplyInFlightRef.current = false;
     }
   }
 
@@ -519,7 +527,7 @@ export default function WorkerDashboardScreen() {
                         onOpen={() => router.push(`/task/${task.id}`)}
                         onQuickApply={() => task.pricingMode === "bidding" ? router.push(`/task/${task.id}`) : handleQuickApply(task)}
                         onApplicationStatus={() => router.push(`/task-status/${task.id}`)}
-                        applying={actionLoading}
+                        applying={quickApplyingTaskId === task.id}
                         hasApplied={task.applicantIds?.includes(currentUser?.id ?? "") ?? false}
                         style={styles.bestFitCard}
                       />
@@ -609,7 +617,7 @@ export default function WorkerDashboardScreen() {
                   onOpen={() => router.push(`/task/${task.id}`)}
                   onQuickApply={() => task.pricingMode === "bidding" ? router.push(`/task/${task.id}`) : handleQuickApply(task)}
                   onApplicationStatus={() => router.push(`/task-status/${task.id}`)}
-                  applying={actionLoading}
+                  applying={quickApplyingTaskId === task.id}
                   hasApplied={task.applicantIds?.includes(currentUser?.id ?? "") ?? false}
                 />
               ))

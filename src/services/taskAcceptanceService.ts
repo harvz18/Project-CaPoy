@@ -28,3 +28,24 @@ export function prepareTasklinkFeeForAcceptance(taskId: string, workerId: string
 export function acceptTaskerApplication(taskId: string, workerId: string) {
   return postTrustedApi<{ ok: true; status: "Accepted" }>("/api/tasks/accept-application", { taskId, workerId });
 }
+
+export type FeeSubmissionAcceptanceResult =
+  | { ok: true; status: "Accepted"; paymentSubmitted: true; acceptancePending: false }
+  | { ok: false; paymentSubmitted: true; acceptancePending: true; message: string };
+
+/** Submits the selected receipt and continues the original acceptance intent.
+ * A partial result means the receipt is already safely pending financial
+ * review and only the assignment needs a retry. */
+export function submitTasklinkFeeAndAcceptWorker(
+  taskId: string,
+  workerId: string,
+  receiptPath: string,
+  transactionReference: string
+) {
+  return postTrustedApi<FeeSubmissionAcceptanceResult>("/api/tasks/submit-fee-and-accept", {
+    taskId,
+    workerId,
+    receiptPath,
+    transactionReference: transactionReference.trim()
+  });
+}

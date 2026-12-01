@@ -42,6 +42,8 @@ test("health is public and protected API data requires a bearer token", async ()
     assert.equal(protectedAcceptanceEligibility.status, 401);
     const protectedTaskAcceptance = await fetch(`http://127.0.0.1:${port}/api/tasks/accept-application`, { method: "POST" });
     assert.equal(protectedTaskAcceptance.status, 401);
+    const protectedFeeAcceptance = await fetch(`http://127.0.0.1:${port}/api/tasks/submit-fee-and-accept`, { method: "POST" });
+    assert.equal(protectedFeeAcceptance.status, 401);
     const protectedPostingEligibility = await fetch(`http://127.0.0.1:${port}/api/revenue/fees/posting-eligibility`, { method: "POST" });
     assert.equal(protectedPostingEligibility.status, 401);
     const protectedProgressionEligibility = await fetch(`http://127.0.0.1:${port}/api/revenue/fees/progression-eligibility`, { method: "POST" });

@@ -88,12 +88,14 @@ export default function JobsScreen() {
   const resultsTouchStartYRef = useRef<number | null>(null);
   const outsideScrollStartOffsetRef = useRef<number | null>(null);
   const searchInteractionRef = useRef(false);
-  const { tasks, acceptTask, currentUser, actionLoading, error, retryDataSync } = useApp();
+  const quickApplyInFlightRef = useRef(false);
+  const { tasks, acceptTask, currentUser, error, retryDataSync } = useApp();
   const { onRefresh, refreshing } = usePullToRefresh(retryDataSync);
   const [activeFilter, setActiveFilter] = useState("");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<JobSort>("recommended");
   const [actionMessage, setActionMessage] = useState("");
+  const [quickApplyingTaskId, setQuickApplyingTaskId] = useState<string>();
   const [applicationsExpanded, setApplicationsExpanded] = useState(false);
   const [showAllApplications, setShowAllApplications] = useState(false);
   const [showAllRecommendations, setShowAllRecommendations] = useState(false);
@@ -222,12 +224,18 @@ export default function JobsScreen() {
   }, [searchPanelOpacity, searchPanelProgress]);
 
   async function handleQuickApply(task: Task) {
+    if (quickApplyInFlightRef.current) return;
+    quickApplyInFlightRef.current = true;
     try {
       setActionMessage("");
+      setQuickApplyingTaskId(task.id);
       await acceptTask(task.id);
       router.push(`/task-status/${task.id}`);
     } catch (applyError) {
       setActionMessage(applyError instanceof Error ? applyError.message : "Unable to submit this application.");
+    } finally {
+      setQuickApplyingTaskId(undefined);
+      quickApplyInFlightRef.current = false;
     }
   }
 
@@ -798,7 +806,7 @@ export default function JobsScreen() {
                 onOpen={() => router.push(`/task/${task.id}`)}
                 onQuickApply={() => task.pricingMode === "bidding" ? router.push(`/task/${task.id}`) : handleQuickApply(task)}
                 onApplicationStatus={() => router.push(`/task-status/${task.id}`)}
-                applying={actionLoading}
+                applying={quickApplyingTaskId === task.id}
                 hasApplied={task.applicantIds?.includes(currentUser?.id ?? "") ?? false}
                 showPostedTime={false}
                 task={task}
@@ -826,7 +834,7 @@ export default function JobsScreen() {
                 onOpen={() => router.push(`/task/${task.id}`)}
                 onQuickApply={() => task.pricingMode === "bidding" ? router.push(`/task/${task.id}`) : handleQuickApply(task)}
                 onApplicationStatus={() => router.push(`/task-status/${task.id}`)}
-                applying={actionLoading}
+                applying={quickApplyingTaskId === task.id}
                 hasApplied={task.applicantIds?.includes(currentUser?.id ?? "") ?? false}
                 showPostedTime={false}
               />

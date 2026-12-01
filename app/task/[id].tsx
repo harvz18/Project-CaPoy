@@ -1,7 +1,7 @@
 import Feather from "@expo/vector-icons/Feather";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { type ComponentProps, useEffect, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { AppText as Text, AppTextInput as TextInput } from "../../src/components/AppText";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { SmartMatchBadge } from "../../src/components/SmartMatchBadge";
@@ -15,6 +15,8 @@ import { loadPlatformRevenueConfig } from "../../src/services/platformRevenueSer
 import { TaskMatch } from "../../src/types";
 import { sanitizeMoneyInput } from "../../src/utils/numericInput";
 import { isTaskOpenForApplications, taskExpiryMessage } from "../../src/domain/taskExpiry";
+import { PlatformFeeAcceptanceModal } from "../../src/components/PlatformFeeAcceptanceModal";
+import { prepareTasklinkFeeForAcceptance } from "../../src/services/taskAcceptanceService";
 
 const palette = {
   background: "#F7FAF8",
@@ -44,6 +46,8 @@ export default function TaskDetailsScreen() {
   const [proposedAmount, setProposedAmount] = useState("");
   const [actionError, setActionError] = useState("");
   const [serviceFeeBasisPoints, setServiceFeeBasisPoints] = useState(500);
+  const [feePreparationWorkerId, setFeePreparationWorkerId] = useState("");
+  const [feeAcceptance, setFeeAcceptance] = useState<{ workerId: string; workerName: string }>();
   const task = tasks.find((item) => item.id === id);
 
   useEffect(() => {
@@ -139,11 +143,30 @@ export default function TaskDetailsScreen() {
     }
     try {
       setActionError("");
+      setFeePreparationWorkerId(workerId);
+      const fee = await prepareTasklinkFeeForAcceptance(taskId, workerId);
+      if (fee.feeStatus === "pending_payment" || fee.feeStatus === "rejected" || fee.feeStatus === "overdue") {
+        const selectedWorker = getUserById(workerId);
+        setFeeAcceptance({ workerId, workerName: selectedWorker?.fullName ?? "Selected worker" });
+        return;
+      }
       await updateTaskStatus(taskId, "Accepted", workerId);
       router.replace(`/task-status/${taskId}`);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : "Unable to accept this application.");
+    } finally {
+      setFeePreparationWorkerId("");
     }
+  }
+
+  function finishFeeAcceptance() {
+    if (!task?.id) return;
+    setFeeAcceptance(undefined);
+    Alert.alert(
+      "Worker accepted successfully!",
+      "Your TASKLINK service-fee receipt has been submitted and is awaiting verification."
+    );
+    router.replace(`/task-status/${task.id}`);
   }
 
   async function handleClientRejectWorker(workerId: string) {
@@ -293,8 +316,8 @@ export default function TaskDetailsScreen() {
                     >
                       <Text style={styles.secondaryButtonText}>View Profile</Text>
                     </Pressable>
-                    <Pressable disabled={actionLoading} style={[styles.primaryButton, actionLoading && styles.disabledButton]} onPress={() => handleClientAcceptWorker(applicant.id)}>
-                      <Text style={styles.primaryButtonText}>{actionLoading ? "Working..." : "Accept"}</Text>
+                    <Pressable disabled={actionLoading || Boolean(feePreparationWorkerId)} style={[styles.primaryButton, (actionLoading || Boolean(feePreparationWorkerId)) && styles.disabledButton]} onPress={() => handleClientAcceptWorker(applicant.id)}>
+                      <Text style={styles.primaryButtonText}>{actionLoading || feePreparationWorkerId === applicant.id ? "Working..." : "Accept"}</Text>
                     </Pressable>
                   </View>
                   <Pressable disabled={actionLoading} style={[styles.rejectButton, actionLoading && styles.disabledButton]} onPress={() => handleClientRejectWorker(applicant.id)}>
@@ -350,6 +373,14 @@ export default function TaskDetailsScreen() {
           </Pressable>
         </View>
       ) : null}
+      {feeAcceptance ? <PlatformFeeAcceptanceModal
+        visible
+        taskId={task.id}
+        workerId={feeAcceptance.workerId}
+        workerName={feeAcceptance.workerName}
+        onAccepted={finishFeeAcceptance}
+        onCancel={() => setFeeAcceptance(undefined)}
+      /> : null}
     </SafeAreaView>
   );
 }

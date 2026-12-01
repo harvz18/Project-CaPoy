@@ -6,8 +6,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText as Text, AppTextInput as TextInput } from "../../src/components/AppText";
 import { useApp } from "../../src/context/AppContext";
 import { pickAndUploadPlatformFeeProof } from "../../src/services/fileUploadService";
-import { submitPlatformFeePayment, subscribeToPlatformFee } from "../../src/services/platformRevenueService";
-import { acceptTaskerApplication } from "../../src/services/taskAcceptanceService";
+import { subscribeToPlatformFee } from "../../src/services/platformRevenueService";
+import { acceptTaskerApplication, submitTasklinkFeeAndAcceptWorker } from "../../src/services/taskAcceptanceService";
 import { PlatformFee } from "../../src/types";
 
 const actionableStatuses: PlatformFee["status"][] = ["pending_payment", "rejected", "overdue"];
@@ -53,7 +53,7 @@ export default function PlatformFeeScreen() {
     }
   }
 
-  async function continueAcceptance() {
+  async function retryAcceptance() {
     if (!id || !fee?.workerId) return;
     setBusy(true);
     setMessage("");
@@ -74,8 +74,13 @@ export default function PlatformFeeScreen() {
     }
     setBusy(true);
     try {
-      await submitPlatformFeePayment(id, receiptPath, reference);
-      setMessage("Service-fee payment submitted for administrator review.");
+      if (!fee?.workerId) throw new Error("The selected worker is unavailable. Contact financial review instead of submitting another payment.");
+      const result = await submitTasklinkFeeAndAcceptWorker(id, fee.workerId, receiptPath, reference);
+      if (!result.ok) {
+        setMessage(`${result.message} Your receipt was submitted; retry worker acceptance without paying again.`);
+        return;
+      }
+      router.replace(`/task-status/${id}`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to submit service-fee payment.");
     } finally {
@@ -149,14 +154,14 @@ export default function PlatformFeeScreen() {
                   value={reference}
                 />
                 <Pressable accessibilityRole="button" disabled={busy || !receiptPath || reference.trim().length < 4} onPress={() => void submit()} style={[styles.button, (busy || !receiptPath || reference.trim().length < 4) && styles.disabled]}>
-                  <Text style={styles.buttonText}>{busy ? "Please wait..." : "Submit for Verification"}</Text>
+                  <Text style={styles.buttonText}>{busy ? "Please wait..." : "Submit Receipt & Accept Worker"}</Text>
                 </Pressable>
               </>
             ) : null}
             {fee.status === "submitted_for_review" && fee.workerId ? <>
-              <Text style={styles.note}>Receipt submitted. Superadmin verification continues separately; you may now accept the selected tasker.</Text>
-              <Pressable accessibilityRole="button" disabled={busy} onPress={() => void continueAcceptance()} style={[styles.button, busy && styles.disabled]}>
-                <Text style={styles.buttonText}>{busy ? "Please wait..." : "Accept Worker"}</Text>
+              <Text style={styles.note}>Receipt submitted. Superadmin verification continues separately. If the original acceptance did not complete, retry it without submitting another payment.</Text>
+              <Pressable accessibilityRole="button" disabled={busy} onPress={() => void retryAcceptance()} style={[styles.button, busy && styles.disabled]}>
+                <Text style={styles.buttonText}>{busy ? "Please wait..." : "Retry Worker Acceptance"}</Text>
               </Pressable>
             </> : null}
           </View>

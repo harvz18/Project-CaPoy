@@ -1,7 +1,7 @@
 import Feather from "@expo/vector-icons/Feather";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Alert, Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { AppText as Text } from "../../src/components/AppText";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBadge } from "../../src/components/StatusBadge";
@@ -9,6 +9,7 @@ import { useApp } from "../../src/context/AppContext";
 import { useTasklinkBack } from "../../src/hooks/useTasklinkBack";
 import { verificationProgressPublicLabel } from "../../src/domain/verificationProgress";
 import { checkTaskerScheduleEligibility, prepareTasklinkFeeForAcceptance, TaskerScheduleEligibility } from "../../src/services/taskAcceptanceService";
+import { PlatformFeeAcceptanceModal } from "../../src/components/PlatformFeeAcceptanceModal";
 
 const palette = {
   background: "#F7FAF8",
@@ -39,6 +40,7 @@ export default function WorkerPublicProfileScreen() {
   const [actionError, setActionError] = useState("");
   const [scheduleEligibility, setScheduleEligibility] = useState<TaskerScheduleEligibility>();
   const [checkingSchedule, setCheckingSchedule] = useState(false);
+  const [feeAcceptanceOpen, setFeeAcceptanceOpen] = useState(false);
   const worker = getUserById(id);
   const selectedTask = tasks.find((task) => task.id === taskId);
   const activeMatch = taskMatches.find((match) =>
@@ -121,7 +123,7 @@ export default function WorkerPublicProfileScreen() {
       setActionError("");
       const fee = await prepareTasklinkFeeForAcceptance(taskId, worker.id);
       if (fee.feeStatus === "pending_payment" || fee.feeStatus === "rejected" || fee.feeStatus === "overdue") {
-        router.push(`/platform-fee/${taskId}`);
+        setFeeAcceptanceOpen(true);
         return;
       }
       await updateTaskStatus(taskId, "Accepted", worker.id);
@@ -129,6 +131,16 @@ export default function WorkerPublicProfileScreen() {
     } catch (acceptError) {
       setActionError(acceptError instanceof Error ? acceptError.message : "Unable to accept this application.");
     }
+  }
+
+  function finishFeeAcceptance() {
+    if (!taskId) return;
+    setFeeAcceptanceOpen(false);
+    Alert.alert(
+      "Worker accepted successfully!",
+      "Your TASKLINK service-fee receipt has been submitted and is awaiting verification."
+    );
+    router.replace(`/task-status/${taskId}`);
   }
 
   if (!worker) {
@@ -271,6 +283,14 @@ export default function WorkerPublicProfileScreen() {
           </Text>
         </Pressable>
       </View>
+      {taskId && feeAcceptanceOpen ? <PlatformFeeAcceptanceModal
+        visible
+        taskId={taskId}
+        workerId={worker.id}
+        workerName={worker.fullName}
+        onAccepted={finishFeeAcceptance}
+        onCancel={() => setFeeAcceptanceOpen(false)}
+      /> : null}
     </SafeAreaView>
   );
 }
