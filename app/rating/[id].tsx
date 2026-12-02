@@ -73,9 +73,6 @@ export default function RatingScreen() {
           </Pressable>
           <Text style={styles.brand}>TASKLINK</Text>
         </View>
-        <View style={styles.smallAvatar}>
-          <Text style={styles.avatarText}>{currentUser?.fullName?.[0] ?? "U"}</Text>
-        </View>
       </View>
 
       <ScrollView
@@ -224,15 +221,6 @@ const styles = StyleSheet.create({
   backButton: { minWidth: 48, minHeight: 44, alignItems: "center", justifyContent: "center" },
   backText: { color: palette.primary, fontSize: 13, lineHeight: 18, fontWeight: "900" },
   brand: { color: palette.primary, fontSize: 24, lineHeight: 32, fontWeight: "900" },
-  smallAvatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: palette.surfaceHigh
-  },
-  avatarText: { color: palette.secondary, fontWeight: "900" },
   content: { padding: 16, paddingTop: 24, gap: 16 },
   heroPanel: {
     minHeight: 164,
