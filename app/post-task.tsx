@@ -1071,7 +1071,7 @@ export default function PostTaskScreen() {
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
       </ScrollView>
 
-      <View style={[styles.bottomAction, { paddingBottom: 10 }]}>
+      {!categoryOpen && !capabilityPickerOpen && !durationOpen ? <View style={[styles.bottomAction, { paddingBottom: 10 }]}>
         {currentStep > 0 ? (
           <Pressable accessibilityRole="button" disabled={actionLoading || postingTask || draftLoading} onPress={goToPreviousStep} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
             <Text style={styles.backButtonText}>Back</Text>
@@ -1086,7 +1086,7 @@ export default function PostTaskScreen() {
         >
           <Text style={styles.postButtonText}>{actionLoading || postingTask ? "Posting…" : currentStep === 3 ? "Post Task" : "Continue"}</Text>
         </Pressable>
-      </View>
+      </View> : null}
       </KeyboardAvoidingView>
 
 
