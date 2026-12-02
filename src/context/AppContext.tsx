@@ -86,7 +86,6 @@ import { isMarketplaceVerified, verificationRequiredMessage } from "../domain/ve
 import { normalizePhilippineMobileNumber, phoneVerificationErrorMessage } from "../domain/phoneVerification";
 import { claimSmsRegistrationVerification } from "../services/trustedApi";
 import { acceptTaskerApplication } from "../services/taskAcceptanceService";
-import { checkTaskFeeProgressionEligibility } from "../services/platformRevenueService";
 import {
   acknowledgeCashPaymentReceived,
   CashPinIssueResult,
@@ -716,19 +715,6 @@ export function AppProvider({ children }: PropsWithChildren) {
 
       const nextWorkerId = workerId ?? task?.workerId ?? (currentUser?.role === "worker" ? currentUser.id : undefined);
       assertTaskTransition(task, status, currentUser, nextWorkerId);
-
-      if (status === "In Progress" || status === "Finished") {
-        // The Firestore rule remains the authority. This preflight improves the
-        // message when the trusted API is available, but a temporary API outage
-        // must not strand legacy/no-fee tasks that the rule can still allow.
-        try {
-          const eligibility = await checkTaskFeeProgressionEligibility(taskId);
-          if (!eligibility.allowed) throw new Error(eligibility.message);
-        } catch (eligibilityError) {
-          const message = eligibilityError instanceof Error ? eligibilityError.message : "";
-          if (message.includes("TASKLINK service fee")) throw eligibilityError;
-        }
-      }
 
       if (status === "Accepted") {
         if (!nextWorkerId) throw new Error("Choose an active applicant before accepting a worker.");

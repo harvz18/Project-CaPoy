@@ -20,7 +20,6 @@ export type TaskPostingFeeEligibility = {
   message: string;
   outstandingFee: { taskId: string; taskTitle: string; status: PlatformFeeStatus; feeAmount: string } | null;
 };
-export type TaskFeeProgressionEligibility = { allowed: boolean; message: string; status?: PlatformFeeStatus };
 
 export async function loadPlatformRevenueConfig() {
   const response = await getTrustedApi<{ config: PlatformRevenueConfig | null }>("/api/revenue/config");
@@ -50,8 +49,4 @@ export async function ensurePlatformFee(taskId: string) {
 
 export function checkTaskPostingFeeEligibility() {
   return postTrustedApi<TaskPostingFeeEligibility>("/api/revenue/fees/posting-eligibility", {});
-}
-
-export function checkTaskFeeProgressionEligibility(taskId: string) {
-  return postTrustedApi<TaskFeeProgressionEligibility>("/api/revenue/fees/progression-eligibility", { taskId });
 }

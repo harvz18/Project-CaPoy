@@ -291,13 +291,6 @@ function writeAudit(transaction, db, { actorId, action, targetType, targetId, re
   });
 }
 
-function feeProgressionMessage(status) {
-  if (status === "pending_payment") return "The employer must pay the TASKLINK service fee before active work can begin.";
-  if (status === "submitted_for_review") return "The TASKLINK service-fee payment is awaiting administrator verification.";
-  if (status === "rejected") return "The employer must resubmit the TASKLINK service-fee payment before work can continue.";
-  return "The TASKLINK service fee must be verified before this task can continue.";
-}
-
 async function reconcileEmployerPostingEligibility(db, employerId) {
   const feeSnapshot = await db.collection("platformFees").where("employerId", "==", employerId).get();
   const outstanding = feeSnapshot.docs
@@ -318,20 +311,16 @@ async function getTaskPostingEligibility({ db, claims }) {
 
 async function getTaskFeeProgressionEligibility({ request, db, claims }) {
   const taskId = requiredBodyString(request, "taskId");
-  const [taskSnapshot, feeSnapshot] = await Promise.all([
-    db.collection("tasks").doc(taskId).get(),
-    db.collection("platformFees").doc(taskId).get()
-  ]);
+  const taskSnapshot = await db.collection("tasks").doc(taskId).get();
   if (!taskSnapshot.exists) throw new ApiError(404, "Task not found.");
   const task = taskSnapshot.data();
   if (claims.uid !== task.clientId && claims.uid !== task.workerId) {
     throw new ApiError(403, "Only task participants can check this task's payment requirement.");
   }
-  if (!feeSnapshot.exists) return { allowed: true, message: "No TASKLINK service fee is required for this task." };
-  const fee = feeSnapshot.data();
-  return fee.status === "verified"
-    ? { allowed: true, message: "TASKLINK service fee verified." }
-    : { allowed: false, message: feeProgressionMessage(fee.status), status: fee.status };
+  // Kept as a compatibility endpoint for already-installed app versions. A
+  // TASKLINK fee remains the employer's posting obligation, but neither its
+  // payment nor its financial review may hold up an assigned worker's work.
+  return { allowed: true, message: "TASKLINK service-fee review does not block task progress." };
 }
 
 function cashPinSecret() {

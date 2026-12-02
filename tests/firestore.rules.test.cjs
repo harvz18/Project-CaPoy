@@ -1034,7 +1034,7 @@ test("platform-fee records are participant-private and immutable outside trusted
   await assertFails(updateDoc(doc(adminDb, "platformFees", TASK_ID), { status: "verified" }));
 });
 
-test("a pending TASKLINK fee prevents a direct active-work transition", async () => {
+test("a TASKLINK fee under review does not block an assigned worker from starting", async () => {
   await seedWorkflowTask({
     status: "Accepted",
     workerId: WORKER_ID,
@@ -1046,18 +1046,10 @@ test("a pending TASKLINK fee prevents a direct active-work transition", async ()
       taskId: TASK_ID,
       employerId: CLIENT_ID,
       workerId: WORKER_ID,
-      status: "pending_payment"
+      status: "submitted_for_review"
     });
   });
   const workerDb = dbFor(WORKER_ID);
-  await assertFails(updateDoc(doc(workerDb, "tasks", TASK_ID), {
-    status: "In Progress",
-    startedAt: "2026-01-01T00:15:00.000Z",
-    updatedAt: "2026-01-01T00:15:00.000Z"
-  }));
-  await testEnvironment.withSecurityRulesDisabled(async (context) => {
-    await updateDoc(doc(context.firestore(), "platformFees", TASK_ID), { status: "verified" });
-  });
   await assertSucceeds(updateDoc(doc(workerDb, "tasks", TASK_ID), {
     status: "In Progress",
     startedAt: "2026-01-01T00:15:00.000Z",
@@ -2400,6 +2392,12 @@ test("completion requires submitted payment and atomically restores availability
   await testEnvironment.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await Promise.all([
+      setDoc(doc(db, "platformFees", TASK_ID), {
+        taskId: TASK_ID,
+        employerId: CLIENT_ID,
+        workerId: WORKER_ID,
+        status: "submitted_for_review"
+      }),
       updateDoc(doc(db, "users", WORKER_ID), {
         availabilityStatus: "Busy",
         availability: "Busy",

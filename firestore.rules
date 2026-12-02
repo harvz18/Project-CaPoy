@@ -52,11 +52,6 @@ service cloud.firestore {
       return getAfter(/databases/$(database)/documents/tasks/$(taskId)).data;
     }
 
-    function taskFeeAllowsProgression(taskId) {
-      return !exists(/databases/$(database)/documents/platformFees/$(taskId))
-        || get(/databases/$(database)/documents/platformFees/$(taskId)).data.status == 'verified';
-    }
-
     // This value is maintained only by trusted fee workflows. It prevents a
     // direct client task write from bypassing the posting restriction.
     function hasNoUnsettledPlatformFee() {
@@ -742,7 +737,6 @@ service cloud.firestore {
         && (
           (resource.data.status == 'Accepted'
             && request.resource.data.status == 'In Progress'
-            && taskFeeAllowsProgression(taskId)
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'startedAt', 'updatedAt']))
           ||
           (resource.data.status == 'In Progress'
@@ -951,7 +945,6 @@ service cloud.firestore {
           (resource.data.status == 'Pending Approval'
             && request.resource.data.status == 'Finished'
             && resource.data.paymentStatus == 'Verified'
-            && taskFeeAllowsProgression(taskId)
             && !('activeTaskId' in getAfter(/databases/$(database)/documents/users/$(resource.data.workerId)).data)
             && getAfter(/databases/$(database)/documents/users/$(resource.data.workerId)).data.completedTasks
               == get(/databases/$(database)/documents/users/$(resource.data.workerId)).data.get('completedTasks', 0) + 1
@@ -1259,7 +1252,13 @@ service cloud.firestore {
     // marketplace-visible and are removed in the same batch that publishes a
     // task, preventing a successful post from leaving a duplicate draft.
     match /taskDrafts/{draftId} {
-      allow read: if hasRole('client') && resource.data.clientId == request.auth.uid;
+      // A successful publish deletes the draft. Let its owner observe that
+      // missing result without dereferencing `resource.data` on a non-existent
+      // document; existing drafts remain owner-only.
+      allow read: if hasRole('client') && (
+        !exists(/databases/$(database)/documents/taskDrafts/$(draftId))
+        || resource.data.clientId == request.auth.uid
+      );
       allow create: if hasRole('client')
         && request.resource.data.clientId == request.auth.uid
         && request.resource.data.keys().hasOnly([
