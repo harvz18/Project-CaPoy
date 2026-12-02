@@ -1824,7 +1824,7 @@ function AuditPage() {
       </div>
       <Panel title="Recent actions" description="Read-only, cursor-paginated immutable audit records." action={<div className="table-controls"><SortButton direction={dateOrder} onToggle={() => setDateOrder((current) => current === "desc" ? "asc" : "desc")} /><select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))} aria-label="Audit page size"><option value="10">10 per page</option><option value="25">25 per page</option><option value="50">50 per page</option></select></div>}>
         <div className="table-filter-row"><SearchBox value={search} onChange={setSearch} /><input value={actor} onChange={(event) => setActor(event.target.value)} placeholder="Actor ID" aria-label="Filter by actor" /><input value={action} onChange={(event) => setAction(event.target.value)} placeholder="Action" aria-label="Filter by action" /><input type="date" value={fromDate} onChange={(event) => setFromDate(event.target.value)} aria-label="From date" /><input type="date" value={toDate} onChange={(event) => setToDate(event.target.value)} aria-label="To date" /></div>
-        <Table headers={["Action", "Target", "Reason", "Actor", "Date"]}>
+        <Table headers={["Action", "Record", "Reason", "Actor", "Date"]}>
           {sortedItems.map((item) => (
             <tr key={item.id}>
               <td>{item.action || "—"}</td>
