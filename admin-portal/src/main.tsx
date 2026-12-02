@@ -410,7 +410,7 @@ function Portal({ scope }: { scope: Scope }) {
         ...taskPage.items.map((task) => ({
           id: `task:${task.id}`,
           title: `Task ${readableLabel(task.status)}`,
-          message: `${taskTitle(task)}${task.category ? ` · ${task.category}` : ""}`,
+          message: `${taskTitle(task)}${task.category ? ` - ${task.category}` : ""}`,
           occurredAt: task.updatedAt || task.createdAt,
           destination: "tasks",
         })),
@@ -728,7 +728,7 @@ function RevenuePage() {
     {loading && !analytics ? <SkeletonCards /> : null}
     {error && !analytics ? <ErrorState message={error} retry={() => void load()} /> : null}
     {analytics ? <>
-      <p className="subtle">{analytics.range.label} · Asia/Manila · generated {date(analytics.generatedAt)}</p>
+      <p className="subtle">{analytics.range.label} - Asia/Manila - generated {date(analytics.generatedAt)}</p>
       <section className="metric-grid">
         <Metric label="Net retained" value={php(analytics.revenue.netRetainedRevenueCentavos)} icon={<CheckCircle2 />} />
         <Metric label="Gross verified" value={php(analytics.revenue.grossVerifiedCollectionsCentavos)} icon={<CheckCircle2 />} />
@@ -736,7 +736,7 @@ function RevenuePage() {
         <Metric label="Outstanding obligations" value={php(analytics.revenue.outstandingFeeObligationsCentavos)} icon={<FileText />} />
       </section>
       <section className="dashboard-grid">
-        <Panel title="Fee obligations" description="Selected-period obligations and their current review state."><Table headers={["Metric", "Amount / count"]}><tr><td>Pending employer payment</td><td>{php(analytics.revenue.pendingServiceFeesCentavos)}</td></tr><tr><td>Rejected fee submissions</td><td>{php(analytics.revenue.rejectedFeesCentavos)}</td></tr><tr><td>Outstanding fees</td><td>{analytics.revenue.outstandingFeeObligations} · {php(analytics.revenue.outstandingFeeObligationsCentavos)}</td></tr><tr><td>Tasks generating fees</td><td>{analytics.revenue.feeGeneratingTasks}</td></tr><tr><td>Refunds / credits</td><td>{php(analytics.revenue.refundsCentavos)}</td></tr></Table></Panel>
+        <Panel title="Fee obligations" description="Selected-period obligations and their current review state."><Table headers={["Metric", "Amount / count"]}><tr><td>Pending employer payment</td><td>{php(analytics.revenue.pendingServiceFeesCentavos)}</td></tr><tr><td>Rejected fee submissions</td><td>{php(analytics.revenue.rejectedFeesCentavos)}</td></tr><tr><td>Outstanding fees</td><td>{analytics.revenue.outstandingFeeObligations} - {php(analytics.revenue.outstandingFeeObligationsCentavos)}</td></tr><tr><td>Tasks generating fees</td><td>{analytics.revenue.feeGeneratingTasks}</td></tr><tr><td>Refunds / credits</td><td>{php(analytics.revenue.refundsCentavos)}</td></tr></Table></Panel>
         <Panel title="Verified revenue by category" description="Only verified fee collections in the selected period."><Table headers={["Category", "Revenue"]}>{analytics.revenue.byCategory.map((item) => <tr key={item.category}><td>{item.category}</td><td>{php(item.feeCentavos)}</td></tr>)}</Table>{!analytics.revenue.byCategory.length ? <EmptyState title="No verified service fees yet" /> : null}</Panel>
         <Panel title="Revenue by month" description="Verified TASKLINK service fees in the selected period."><Table headers={["Month", "Revenue"]}>{analytics.revenue.byMonth.map((item) => <tr key={item.month}><td>{item.month}</td><td>{php(item.feeCentavos)}</td></tr>)}</Table>{!analytics.revenue.byMonth.length ? <EmptyState title="No verified service fees yet" /> : null}</Panel>
         <Panel title="Revenue by day" description="Net retained verified revenue after any recorded refunds or credits."><Table headers={["Date", "Fee tasks", "Net revenue"]}>{analytics.daily.map((item) => <tr key={item.date}><td>{item.date}</td><td>{item.feeObligations}</td><td>{php(item.netRetainedRevenueCentavos)}</td></tr>)}</Table></Panel>
@@ -905,7 +905,7 @@ function OperationsDashboard({ scope }: { scope: Scope }) {
   if (!report) return null;
   const active = Object.entries(report.taskInventory.byStatus).filter(([status]) => ["Finding Workers", "Applied", "Accepted", "In Progress", "Pending Approval"].includes(status)).reduce((sum, [, value]) => sum + value, 0);
   return <div className="page-stack">
-    <div className="page-heading"><div><h2>Operations overview</h2><p>Trusted live metrics · {report.range.label} · Asia/Manila</p></div><AnalyticsFilters preset={preset} setPreset={setPreset} reload={reload} loading={loading} /></div>
+    <div className="page-heading"><div><h2>Operations overview</h2><p>Trusted live metrics - {report.range.label} - Asia/Manila</p></div><AnalyticsFilters preset={preset} setPreset={setPreset} reload={reload} loading={loading} /></div>
     {error ? <ErrorState message={error} retry={reload} /> : null}
     <section className="metric-grid">
       <Metric label="Active tasks" value={active} icon={<ListChecks />} onClick={scope === "superadmin" ? () => navigate("/superadmin/tasks") : undefined} />
@@ -956,7 +956,7 @@ function AnalyticsPage({ kind }: { kind: "tasks" | "users" | "categories" }) {
   if (error && !report) return <div className="page-stack"><ErrorState message={error} retry={reload} /></div>;
   if (!report) return null;
   const content = kind === "tasks" ? <><section className="metric-grid"><Metric label="Posted" value={report.activity.posted} icon={<FileText />} /><Metric label="Completed" value={report.activity.completed} icon={<CheckCircle2 />} /><Metric label="Cancelled" value={report.activity.cancelled} icon={<X />} /><Metric label="Completion rate" value={report.activity.posted ? `${Math.round((report.activity.completed / report.activity.posted) * 100)}%` : "—"} icon={<TrendingUp />} /></section><section className="dashboard-grid"><Panel title="Task activity by date"><MiniBarChart values={report.daily.map((row) => ({ label: row.date.slice(5), value: row.posted }))} empty="No task postings in this period." /></Panel><Panel title="Task status distribution"><StatusDistribution statuses={report.taskInventory.byStatus} /></Panel></section></> : kind === "users" ? <><section className="metric-grid"><Metric label="Employers" value={report.accounts.employers} icon={<Users />} /><Metric label="Taskers" value={report.accounts.taskers} icon={<Users />} /><Metric label="Active accounts" value={report.accounts.active} icon={<CheckCircle2 />} /><Metric label="Applications" value={report.activity.applications} icon={<FileText />} /></section><Panel title="Engagement indicators" description="Uses recorded applications and account state; it does not infer activity where data is absent."><Table headers={["Indicator", "Value", "Calculation basis"]}><tr><td>Average applications per posted task</td><td>{report.activity.posted ? (report.activity.applications / report.activity.posted).toFixed(1) : "—"}</td><td>Applications created ÷ tasks posted in selected period</td></tr><tr><td>Active-account share</td><td>{report.accounts.employers + report.accounts.taskers ? `${Math.round((report.accounts.active / (report.accounts.employers + report.accounts.taskers)) * 100)}%` : "—"}</td><td>Accounts with active or pending-verification state</td></tr></Table></Panel></> : <><section className="dashboard-grid"><Panel title="Demand by category"><HorizontalBars values={report.activity.byCategory.map((item) => ({ label: item.category, value: item.count }))} empty="No category demand data in this period." /></Panel><Panel title="Verified fee revenue by category"><HorizontalBars values={report.revenue.byCategory.map((item) => ({ label: item.category, value: item.feeCentavos }))} empty="No verified platform-fee revenue in this period." /></Panel></section></>;
-  return <div className="page-stack"><div className="page-heading"><div><h2>{labels[kind][0]}</h2><p>{labels[kind][1]} {report.range.label} · Asia/Manila.</p></div><button className="button secondary" onClick={reload} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>{error ? <ErrorState message={error} retry={reload} /> : null}{content}</div>;
+  return <div className="page-stack"><div className="page-heading"><div><h2>{labels[kind][0]}</h2><p>{labels[kind][1]} {report.range.label} - Asia/Manila.</p></div><button className="button secondary" onClick={reload} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>{error ? <ErrorState message={error} retry={reload} /> : null}{content}</div>;
 }
 
 function TaskCategoryInsights() {
@@ -986,7 +986,7 @@ function DecisionSupportPage() {
 function AnalyticsReportsPage() {
   const { report, loading, error, reload } = useAnalytics("30d");
   const exportReport = () => { if (!report) return; const lines = [["Metric", "Value"], ["Period", report.range.label], ["Tasks posted", report.activity.posted], ["Tasks completed", report.activity.completed], ["Applications", report.activity.applications], ["Verified platform revenue", php(report.revenue.netRetainedRevenueCentavos)], ["Outstanding platform fees", php(report.revenue.outstandingFeeObligationsCentavos)]].map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(",")).join("\n"); const url = URL.createObjectURL(new Blob([lines], { type: "text/csv" })); const link = document.createElement("a"); link.href = url; link.download = `tasklink-operational-report-${report.range.startDate}-to-${report.range.endDate}.csv`; link.click(); URL.revokeObjectURL(url); };
-  return <div className="page-stack"><div className="page-heading"><div><h2>Reports</h2><p>Export only the displayed, authorized operational summary.</p></div><button className="button primary" onClick={exportReport} disabled={!report || loading}><FileDown size={16} /> Export CSV</button></div>{loading && !report ? <SkeletonCards /> : null}{error ? <ErrorState message={error} retry={reload} /> : null}{report ? <Panel title="Operational summary" description={`${report.range.label} · generated from trusted analytics.`}><Table headers={["Metric", "Value"]}><tr><td>Tasks posted</td><td>{report.activity.posted}</td></tr><tr><td>Tasks completed</td><td>{report.activity.completed}</td></tr><tr><td>Applications</td><td>{report.activity.applications}</td></tr><tr><td>Verified platform revenue</td><td>{php(report.revenue.netRetainedRevenueCentavos)}</td></tr><tr><td>Outstanding service fees</td><td>{php(report.revenue.outstandingFeeObligationsCentavos)}</td></tr></Table></Panel> : null}</div>;
+  return <div className="page-stack"><div className="page-heading"><div><h2>Reports</h2><p>Export only the displayed, authorized operational summary.</p></div><button className="button primary" onClick={exportReport} disabled={!report || loading}><FileDown size={16} /> Export CSV</button></div>{loading && !report ? <SkeletonCards /> : null}{error ? <ErrorState message={error} retry={reload} /> : null}{report ? <Panel title="Operational summary" description={`${report.range.label} - generated from trusted analytics.`}><Table headers={["Metric", "Value"]}><tr><td>Tasks posted</td><td>{report.activity.posted}</td></tr><tr><td>Tasks completed</td><td>{report.activity.completed}</td></tr><tr><td>Applications</td><td>{report.activity.applications}</td></tr><tr><td>Verified platform revenue</td><td>{php(report.revenue.netRetainedRevenueCentavos)}</td></tr><tr><td>Outstanding service fees</td><td>{php(report.revenue.outstandingFeeObligationsCentavos)}</td></tr></Table></Panel> : null}</div>;
 }
 
 function FinancialPage({ notify }: { notify: (notice: Notice) => void }) {
@@ -1595,7 +1595,7 @@ function VerificationDocumentDecisions({
       const status = item.documentReviews?.[kind]?.status || "Pending";
       const hasDecision = status !== "Pending";
       return <div className="document-decision" key={kind}>
-        <small><strong>{label}</strong> · {status}</small>
+        <small><strong>{label}</strong> - {status}</small>
         {!hasDecision ? <div className="row-actions">
           <button className="text-button success-text" disabled={!path} onClick={() => onReview(kind, "Verified")}>Verify</button>
           <button className="text-button" disabled={!path} onClick={() => onReview(kind, "Needs Resubmission")}>Request update</button>
@@ -1610,9 +1610,9 @@ function VerificationAccountCell({ item, profile }: { item: VerificationRequest;
   const progress = Math.max(0, Math.min(100, profile?.verificationProgress ?? 0));
   return <div className="identity-account-cell">
     <strong>{profile?.fullName || "Account unavailable"}</strong>
-    <small>{profile?.role || "Account"} · submitted {date(item.submittedAt)}</small>
+    <small>{profile?.role || "Account"} - submitted {date(item.submittedAt)}</small>
     <div className="verification-progress" aria-label={`${progress}% verification progress`}><span style={{ width: `${progress}%` }} /></div>
-    <small><b>{progress}%</b> · {profile?.verificationProgressLevel || "Incomplete"}</small>
+    <small><b>{progress}%</b> - {profile?.verificationProgressLevel || "Incomplete"}</small>
     <span className="credential-status">{item.status || "Pending Verification"}</span>
   </div>;
 }
@@ -1650,7 +1650,7 @@ function VerificationDecisionCell({ item, onVerifyAll }: { item: VerificationReq
   const canVerifyAll = documents.every(({ kind, path }) => Boolean(path) && !["Rejected", "Needs Resubmission"].includes(item.documentReviews?.[kind]?.status || "Pending"));
   const hasUndecidedDocument = documents.some(({ kind, path }) => Boolean(path) && (item.documentReviews?.[kind]?.status || "Pending") === "Pending");
   return <div className="identity-decision-cell">
-    <small>{submitted}/4 submitted · {verified}/4 verified</small>
+    <small>{submitted}/4 submitted - {verified}/4 verified</small>
     {hasUndecidedDocument ? <button className="text-button success-text verify-all" disabled={!canVerifyAll} onClick={onVerifyAll}>Verify all eligible</button> : null}
   </div>;
 }
