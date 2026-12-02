@@ -1,7 +1,7 @@
 import * as Clipboard from "expo-clipboard";
 import { useEffect, useState } from "react";
 import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { AppText as Text, AppTextInput as TextInput } from "./AppText";
+import { AppText as Text } from "./AppText";
 import { pickAndUploadPlatformFeeProof } from "../services/fileUploadService";
 import { subscribeToPlatformFee } from "../services/platformRevenueService";
 import { acceptTaskerApplication, submitTasklinkFeeAndAcceptWorker } from "../services/taskAcceptanceService";
@@ -25,7 +25,6 @@ type Props = {
  */
 export function PlatformFeeAcceptanceModal({ visible, taskId, workerId, workerName, onAccepted, onCancel }: Props) {
   const [fee, setFee] = useState<PlatformFee>();
-  const [reference, setReference] = useState("");
   const [receiptPath, setReceiptPath] = useState("");
   const [receiptName, setReceiptName] = useState("");
   const [receiptUri, setReceiptUri] = useState("");
@@ -40,7 +39,6 @@ export function PlatformFeeAcceptanceModal({ visible, taskId, workerId, workerNa
     && fee.destination?.gcashAccountName?.trim()
     && fee.destination?.gcashNumber?.trim()
     && receiptPath
-    && reference.trim().length >= 4
   );
   const canRetryAcceptance = fee?.status === "submitted_for_review";
 
@@ -78,7 +76,7 @@ export function PlatformFeeAcceptanceModal({ visible, taskId, workerId, workerNa
       setReceiptName(uploaded.name);
       setReceiptUri(uploaded.uri);
       setReceiptMimeType(uploaded.mimeType);
-      setMessage("Receipt ready. Enter the GCash transaction reference to continue.");
+      setMessage("Receipt uploaded. Submit it when you are ready to accept this worker.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to upload the receipt. Please retry.");
     } finally {
@@ -91,7 +89,7 @@ export function PlatformFeeAcceptanceModal({ visible, taskId, workerId, workerNa
     setMessage("");
     setPhase("submitting");
     try {
-      const result = await submitTasklinkFeeAndAcceptWorker(taskId, workerId, receiptPath, reference);
+      const result = await submitTasklinkFeeAndAcceptWorker(taskId, workerId, receiptPath);
       if (!result.ok) {
         setMessage(`${result.message} Your payment receipt has been submitted; retry worker acceptance without paying again.`);
         return;
@@ -172,7 +170,6 @@ export function PlatformFeeAcceptanceModal({ visible, taskId, workerId, workerNa
                   {receiptMimeType.startsWith("image/") ? <Image accessibilityLabel="Selected TASKLINK fee receipt" resizeMode="contain" source={{ uri: receiptUri }} style={styles.receiptPreview} /> : <Text style={styles.note}>PDF selected. It will be available to authorized financial reviewers after submission.</Text>}
                   <View style={styles.receiptRow}><Text numberOfLines={1} style={styles.receiptName}>{receiptName}</Text><Pressable accessibilityRole="button" disabled={busy} onPress={() => { setReceiptPath(""); setReceiptName(""); setReceiptUri(""); setReceiptMimeType(""); }}><Text style={styles.remove}>Remove</Text></Pressable></View>
                 </> : null}
-                <TextInput accessibilityLabel="GCash transaction reference" autoCapitalize="characters" maxLength={100} onChangeText={setReference} placeholder="GCash transaction reference" placeholderTextColor="#6E7977" style={styles.input} value={reference} />
                 <Pressable accessibilityRole="button" disabled={busy || !canSubmit} onPress={() => void submitAndAccept()} style={[styles.primary, (busy || !canSubmit) && styles.disabled]}>
                   <Text style={styles.primaryText}>{processingLabel ?? "Submit Receipt & Accept Worker"}</Text>
                 </Pressable>

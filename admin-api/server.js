@@ -1492,8 +1492,8 @@ async function ensurePlatformFee({ request, db, claims }) {
 async function submitPlatformFee({ request, db, claims }) {
   const taskId = requiredBodyString(request, "taskId");
   const receiptPath = requiredBodyString(request, "receiptPath");
-  const transactionReference = requiredBodyString(request, "transactionReference");
-  if (!/^[-A-Za-z0-9 ]{4,100}$/.test(transactionReference)) throw new ApiError(400, "Enter a valid GCash transaction reference.");
+  const transactionReference = optionalBodyString(request, "transactionReference");
+  if (transactionReference && !/^[-A-Za-z0-9 ]{4,100}$/.test(transactionReference)) throw new ApiError(400, "The GCash transaction reference is invalid.");
   const now = nowIso();
   await db.runTransaction(async (transaction) => {
     const feeRef = db.collection("platformFees").doc(taskId);
@@ -1508,7 +1508,7 @@ async function submitPlatformFee({ request, db, claims }) {
     transaction.update(feeRef, {
       status: "submitted_for_review",
       receiptPath,
-      transactionReference,
+      transactionReference: transactionReference || null,
       submittedAt: now,
       updatedAt: now,
       rejectionReason: null,

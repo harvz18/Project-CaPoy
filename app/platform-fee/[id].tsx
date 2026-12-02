@@ -3,7 +3,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { AppText as Text, AppTextInput as TextInput } from "../../src/components/AppText";
+import { AppText as Text } from "../../src/components/AppText";
 import { useApp } from "../../src/context/AppContext";
 import { pickAndUploadPlatformFeeProof } from "../../src/services/fileUploadService";
 import { subscribeToPlatformFee } from "../../src/services/platformRevenueService";
@@ -17,7 +17,6 @@ export default function PlatformFeeScreen() {
   const router = useRouter();
   const { currentUser, getUserById } = useApp();
   const [fee, setFee] = useState<PlatformFee>();
-  const [reference, setReference] = useState("");
   const [receiptPath, setReceiptPath] = useState("");
   const [receiptName, setReceiptName] = useState("");
   const [receiptUri, setReceiptUri] = useState("");
@@ -44,7 +43,7 @@ export default function PlatformFeeScreen() {
         setReceiptName(uploaded.name);
         setReceiptUri(uploaded.uri);
         setReceiptMimeType(uploaded.mimeType);
-        setMessage("Receipt uploaded privately. Enter the GCash reference and submit it for review.");
+        setMessage("Receipt uploaded privately. Submit it when you are ready to accept the worker.");
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Unable to upload receipt.");
@@ -75,7 +74,7 @@ export default function PlatformFeeScreen() {
     setBusy(true);
     try {
       if (!fee?.workerId) throw new Error("The selected worker is unavailable. Contact financial review instead of submitting another payment.");
-      const result = await submitTasklinkFeeAndAcceptWorker(id, fee.workerId, receiptPath, reference);
+      const result = await submitTasklinkFeeAndAcceptWorker(id, fee.workerId, receiptPath);
       if (!result.ok) {
         setMessage(`${result.message} Your receipt was submitted; retry worker acceptance without paying again.`);
         return;
@@ -143,17 +142,7 @@ export default function PlatformFeeScreen() {
                     </Pressable>
                   </View>
                 </> : null}
-                <TextInput
-                  accessibilityLabel="GCash transaction reference"
-                  autoCapitalize="characters"
-                  maxLength={100}
-                  onChangeText={setReference}
-                  placeholder="GCash transaction reference"
-                  placeholderTextColor="#6E7977"
-                  style={styles.input}
-                  value={reference}
-                />
-                <Pressable accessibilityRole="button" disabled={busy || !receiptPath || reference.trim().length < 4} onPress={() => void submit()} style={[styles.button, (busy || !receiptPath || reference.trim().length < 4) && styles.disabled]}>
+                <Pressable accessibilityRole="button" disabled={busy || !receiptPath} onPress={() => void submit()} style={[styles.button, (busy || !receiptPath) && styles.disabled]}>
                   <Text style={styles.buttonText}>{busy ? "Please wait..." : "Submit Receipt & Accept Worker"}</Text>
                 </Pressable>
               </>

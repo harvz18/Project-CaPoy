@@ -39,13 +39,11 @@ export type FeeSubmissionAcceptanceResult =
 export function submitTasklinkFeeAndAcceptWorker(
   taskId: string,
   workerId: string,
-  receiptPath: string,
-  transactionReference: string
+  receiptPath: string
 ) {
   return postTrustedApi<FeeSubmissionAcceptanceResult>("/api/tasks/submit-fee-and-accept", {
     taskId,
     workerId,
-    receiptPath,
-    transactionReference: transactionReference.trim()
+    receiptPath
   });
 }

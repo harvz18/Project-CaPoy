@@ -40,8 +40,8 @@ export function subscribeToPlatformFee(taskId: string, onChange: (fee: PlatformF
   return onSnapshot(doc(db, "platformFees", taskId), (snapshot) => onChange(snapshot.exists() ? ({ id: snapshot.id, ...snapshot.data() } as PlatformFee) : undefined), onError);
 }
 
-export async function submitPlatformFeePayment(taskId: string, receiptPath: string, transactionReference: string) {
-  await postTrustedApi("/api/revenue/fees/submit", { taskId, receiptPath, transactionReference: transactionReference.trim() });
+export async function submitPlatformFeePayment(taskId: string, receiptPath: string) {
+  await postTrustedApi("/api/revenue/fees/submit", { taskId, receiptPath });
 }
 
 export async function ensurePlatformFee(taskId: string) {
