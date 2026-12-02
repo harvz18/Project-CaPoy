@@ -362,6 +362,7 @@ type Scope = "admin" | "superadmin";
 const adminNavigation = [
   ["dashboard", "Dashboard", LayoutDashboard],
   ["revenue", "Revenue", TrendingUp],
+  ["feedback", "Reviews & Ratings", Star],
   ["tasks", "Tasks", ListChecks],
   ["users", "Users", Users],
   ["insights", "Insights", Lightbulb],
@@ -374,7 +375,7 @@ const superNavigation = [
   ["applications", "Applications", FileText],
   ["verifications", "Identity review", ClipboardCheck],
   ["financial", "Financial review", TrendingUp],
-  ["feedback", "User reviews", Star],
+  ["feedback", "Reviews & Ratings", Star],
   ["reports", "Violation reports", Flag],
   ["audit", "Audit log", ShieldCheck],
   ["configuration", "Configurations", Settings],
@@ -685,6 +686,7 @@ function Page({
 }) {
   if (section === "dashboard") return <OperationsDashboard scope={scope} />;
   if (scope === "admin" && section === "revenue") return <RevenuePage />;
+  if (section === "feedback") return <FeedbackPage />;
   if (scope === "admin" && section === "tasks") return <TasksPage scope="admin" />;
   if (scope === "admin" && section === "users") return <UsersPage scope="admin" notify={notify} />;
   if (scope === "admin" && section === "insights") return <DecisionSupportPage />;
@@ -694,7 +696,6 @@ function Page({
   if (scope === "superadmin" && section === "applications") return <ApplicationsPage />;
   if (scope === "superadmin" && section === "verifications") return <VerificationPage notify={notify} />;
   if (scope === "superadmin" && section === "financial") return <FinancialPage notify={notify} />;
-  if (scope === "superadmin" && section === "feedback") return <FeedbackPage />;
   if (scope === "superadmin" && section === "reports") return <ReportsPage notify={notify} />;
   if (scope === "superadmin" && section === "audit") return <AuditPage />;
   if (scope === "superadmin" && section === "configuration") return <ConfigurationPage />;
@@ -1727,18 +1728,22 @@ function HelpPage() {
 }
 
 function FeedbackPage() {
+  const [role, setRole] = useState<"all" | "worker" | "client">("all");
   const [score, setScore] = useState("all");
   const [dateOrder, setDateOrder] = useState<SortDirection>("desc");
   const page = usePaged<Rating>("feedback", {}, dateOrder);
-  const filtered = score === "all" ? page.items : page.items.filter((rating) => rating.score === Number(score));
+  const scoreFiltered = score === "all" ? page.items : page.items.filter((rating) => rating.score === Number(score));
   const profiles = useRecordLookup<Profile>(
-    filtered.flatMap((rating) => [rating.targetUserId || "", rating.reviewerId || ""]),
+    scoreFiltered.flatMap((rating) => [rating.targetUserId || "", rating.reviewerId || ""]),
     loadProfilesById,
   );
   const tasks = useRecordLookup<Task>(
-    filtered.map((rating) => rating.taskId || ""),
+    scoreFiltered.map((rating) => rating.taskId || ""),
     loadTasksById,
   );
+  const topRated = useTopRatedUsers(true);
+  const filtered = scoreFiltered.filter((rating) => role === "all" || profiles[rating.targetUserId || ""]?.role === role);
+  const topRatedUsers = topRated.users.filter((user) => role === "all" || user.role === role);
   return (
     <div className="page-stack">
       <div className="page-heading">
@@ -1746,15 +1751,25 @@ function FeedbackPage() {
           <p>Live ratings showing who wrote each review and which user it belongs to.</p>
         </div>
         <div className="toolbar">
+          <select aria-label="Filter reviewed user role" value={role} onChange={(event) => setRole(event.target.value as "all" | "worker" | "client")}>
+            <option value="all">All roles</option>
+            <option value="worker">Workers</option>
+            <option value="client">Employers</option>
+          </select>
           <select value={score} onChange={(event) => setScore(event.target.value)}>
             <option value="all">All ratings</option>
             {[5, 4, 3, 2, 1].map((value) => <option key={value} value={value}>{value} stars</option>)}
           </select>
         </div>
       </div>
+      <Panel title="Top performing users" description="Ranked by average star rating, then total review count.">
+        {topRated.loading ? <TableLoading /> : topRated.error ? <ErrorState message={topRated.error} retry={() => { void topRated.reload(); }} /> : topRatedUsers.length ? <Table headers={["User", "Role", "Average rating", "Reviews"]}>
+          {topRatedUsers.map((user) => <tr key={user.userId}><td>{user.fullName}</td><td>{roleLabel(user.role)}</td><td><span className="rating"><Star size={15} fill="currentColor" />{user.averageRating.toFixed(1)}</span></td><td>{user.reviewCount}</td></tr>)}
+        </Table> : <EmptyState title="No rated users match this role." />}
+      </Panel>
       <Panel
         title={`User reviews — ${page.total} total records`}
-        description={`Showing ${filtered.length} of ${page.total} user reviews${score === "all" ? "" : ` rated ${score} stars`}.`}
+        description={`Showing ${filtered.length} of ${page.total} user reviews${role === "all" ? "" : ` for ${role === "worker" ? "workers" : "employers"}`}${score === "all" ? "" : ` rated ${score} stars`}.`}
         action={<SortButton direction={dateOrder} onToggle={() => setDateOrder((current) => current === "desc" ? "asc" : "desc")} />}
       >
         <Table headers={["Rating", "Review", "Belongs to", "Reviewed by", "Task title", "Date"]}>

@@ -2434,8 +2434,8 @@ function createServer() {
   // views are built from the same live records through this role-checked API.
   app.get("/api/admin/users", route("admin", portalUsersPage));
   app.get("/api/admin/tasks", route("admin", portalTasksPage));
-  app.post("/api/admin/profiles/lookup", route("superadmin", profileLookup));
-  app.post("/api/admin/tasks/lookup", route("superadmin", taskLookup));
+  app.post("/api/admin/profiles/lookup", route("admin", profileLookup));
+  app.post("/api/admin/tasks/lookup", route("admin", taskLookup));
   app.get("/api/admin/verifications/pending", route("superadmin", async ({ db }) => {
     const snapshot = await db.collection("verificationRequests").where("status", "==", "Pending Verification").limit(100).get();
     return { requests: withIds(snapshot) };
@@ -2489,8 +2489,10 @@ function createServer() {
   app.post("/api/admin/users/delete", route("superadmin", deleteDemoUser));
   app.post("/api/admin/users/reset-demo", route("superadmin", resetDemoUser));
   app.get("/api/admin/applications", route("superadmin", ({ request, db }) => portalCollectionPage({ request, db, collection: "taskMatches", fields: ["taskId", "workerId", "clientId", "acceptanceStatus", "proposedAmount"] })));
-  app.get("/api/admin/reviews/top-rated", route("superadmin", topRatedUsers));
-  app.get("/api/admin/feedback", route("superadmin", ({ request, db }) => portalCollectionPage({ request, db, collection: "ratings", fields: ["feedback", "taskId", "targetUserId", "reviewerId", "score"] })));
+  // Read-only review data is available to both Admin and Superadmin. Financial,
+  // verification, moderation, and configuration decisions remain Superadmin-only.
+  app.get("/api/admin/reviews/top-rated", route("admin", topRatedUsers));
+  app.get("/api/admin/feedback", route("admin", ({ request, db }) => portalCollectionPage({ request, db, collection: "ratings", fields: ["feedback", "taskId", "targetUserId", "reviewerId", "score"] })));
   app.get("/api/admin/reports", route("superadmin", ({ request, db }) => portalCollectionPage({ request, db, collection: "violationReports", fields: ["category", "reason", "targetUserId", "reporterId", "status"] })));
   app.get("/api/admin/audit", route("superadmin", auditLogPage));
   app.get("/api/admin/superadmin/overview", route("superadmin", async ({ db }) => {
