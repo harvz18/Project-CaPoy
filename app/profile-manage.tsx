@@ -10,6 +10,7 @@ import { useApp } from "../src/context/AppContext";
 import { calculateVerificationProgress } from "../src/domain/verificationProgress";
 import { isIdentityLocked } from "../src/domain/profileIdentity";
 import { pickAndUploadPrivateDocument, pickAndUploadProfilePhoto, UploadSource } from "../src/services/fileUploadService";
+import { captureForegroundLocation } from "../src/services/locationService";
 import { AddressSearchResult, reverseGeocodeSelectedPin, searchAddressOnMap } from "../src/services/reverseGeocoding";
 import { refreshVerificationProgress, submitMissingVerificationDocuments, submitVerificationRequest, subscribeToVerificationRequest } from "../src/services/verificationService";
 import type { VerificationRequest } from "../src/types";
@@ -132,6 +133,10 @@ export function ProfileManagementContent({
   const [serviceAreaLongitude, setServiceAreaLongitude] = useState(String(currentUser?.serviceAreaLongitude ?? currentUser?.currentLongitude ?? ""));
   const [serviceAreaUpdatedAt, setServiceAreaUpdatedAt] = useState(currentUser?.serviceAreaUpdatedAt ?? currentUser?.locationUpdatedAt);
   const [locationMessage, setLocationMessage] = useState("");
+  const [serviceAreaSearchQuery, setServiceAreaSearchQuery] = useState("");
+  const [serviceAreaSearchResults, setServiceAreaSearchResults] = useState<AddressSearchResult[]>([]);
+  const [serviceAreaSearchLoading, setServiceAreaSearchLoading] = useState(false);
+  const [serviceAreaLocating, setServiceAreaLocating] = useState(false);
   const [skillDropdownOpen, setSkillDropdownOpen] = useState(false);
   const [skillDraft, setSkillDraft] = useState<string[]>([]);
   const [validIdTypePickerOpen, setValidIdTypePickerOpen] = useState(false);
@@ -354,6 +359,45 @@ export function ProfileManagementContent({
     setServiceAreaLongitude(String(coordinate.longitude));
     setServiceAreaUpdatedAt(new Date().toISOString());
     setLocationMessage("Service-area pin updated. Save changes to use it for Smart Match.");
+  }
+
+  async function searchServiceArea() {
+    if (serviceAreaSearchLoading) return;
+    setServiceAreaSearchLoading(true);
+    setServiceAreaSearchResults([]);
+    setLocationMessage("");
+    try {
+      const results = await searchAddressOnMap(serviceAreaSearchQuery);
+      setServiceAreaSearchResults(results);
+      if (!results.length) setLocationMessage("No matching location was found. Try a more specific search or place the pin on the map.");
+    } catch (searchError) {
+      setServiceAreaSearchResults([]);
+      setLocationMessage(searchError instanceof Error ? searchError.message : "Unable to search for that location. Try again later.");
+    } finally {
+      setServiceAreaSearchLoading(false);
+    }
+  }
+
+  function chooseServiceAreaSearchResult(result: AddressSearchResult) {
+    setServiceAreaSearchQuery(result.formattedAddress);
+    setServiceAreaSearchResults([]);
+    selectMapCoordinate(result.coordinate);
+  }
+
+  async function useDeviceLocationForServiceArea() {
+    if (serviceAreaLocating) return;
+    setServiceAreaLocating(true);
+    setServiceAreaSearchResults([]);
+    setLocationMessage("");
+    try {
+      const captured = await captureForegroundLocation();
+      selectMapCoordinate(captured);
+      setLocationMessage(`Device location copied to your saved matching-area pin${captured.accuracyMeters ? ` (about ${Math.round(captured.accuracyMeters)} m accuracy)` : ""}. Save changes to use it for Smart Match.`);
+    } catch (locationError) {
+      setLocationMessage(locationError instanceof Error ? locationError.message : "Unable to capture your device location.");
+    } finally {
+      setServiceAreaLocating(false);
+    }
   }
 
   function updateAddressDetail(field: keyof AddressDetails, value: string) {
@@ -605,6 +649,53 @@ export function ProfileManagementContent({
               <View style={styles.skillRow}>
                 <Text style={styles.helperText}>Availability is determined automatically from your confirmed task schedules.</Text>
               </View>
+
+              <View style={styles.addressSearchRow}>
+                <TextInput
+                  accessibilityLabel="Search saved service area"
+                  onChangeText={setServiceAreaSearchQuery}
+                  onSubmitEditing={() => void searchServiceArea()}
+                  placeholder="Search address, landmark, or city"
+                  placeholderTextColor={palette.outline}
+                  returnKeyType="search"
+                  style={[styles.input, styles.addressSearchInput]}
+                  value={serviceAreaSearchQuery}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: serviceAreaSearchLoading }}
+                  disabled={serviceAreaSearchLoading}
+                  onPress={() => void searchServiceArea()}
+                  style={[styles.addressSearchButton, serviceAreaSearchLoading && styles.uploadDisabled]}
+                >
+                  <Text style={styles.addressSearchButtonText}>{serviceAreaSearchLoading ? "..." : "Search"}</Text>
+                </Pressable>
+              </View>
+              {serviceAreaSearchResults.length ? (
+                <ScrollView keyboardShouldPersistTaps="handled" style={styles.addressSearchResults}>
+                  {serviceAreaSearchResults.map((result) => (
+                    <Pressable
+                      accessibilityRole="button"
+                      key={`${result.coordinate.latitude}:${result.coordinate.longitude}:${result.formattedAddress}`}
+                      onPress={() => chooseServiceAreaSearchResult(result)}
+                      style={styles.addressSearchResult}
+                    >
+                      <Text numberOfLines={2} style={styles.addressSearchResultText}>{result.formattedAddress}</Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : null}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: serviceAreaLocating }}
+                disabled={serviceAreaLocating}
+                onPress={() => void useDeviceLocationForServiceArea()}
+                style={[styles.selectMapButton, serviceAreaLocating && styles.uploadDisabled]}
+              >
+                <Feather accessibilityElementsHidden color={palette.primary} name="crosshair" size={18} />
+                <Text style={styles.selectMapButtonText}>{serviceAreaLocating ? "Finding location..." : "Use my device location"}</Text>
+              </Pressable>
+              <Text style={styles.helperText}>This copies your current device location to the saved matching pin. It does not start live task tracking.</Text>
 
               <LocationMap
                 center={mapCenter}
