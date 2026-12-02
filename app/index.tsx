@@ -1,6 +1,5 @@
-import Feather from "@expo/vector-icons/Feather";
 import { useRouter } from "expo-router";
-import { StyleSheet, View } from "react-native";
+import { Image, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText as Text } from "../src/components/AppText";
 import { AuthPrimaryButton, AuthRibbonArtwork, AuthSecondaryButton, authColors } from "../src/components/auth/AuthUI";
@@ -19,7 +18,7 @@ export default function WelcomeScreen() {
 
         <View style={styles.brandBlock}>
           <View accessibilityLabel="TaskLink logo" style={styles.logoTile}>
-            <Feather accessibilityElementsHidden color={authColors.brightTeal} name="link-2" size={32} />
+            <Image accessibilityIgnoresInvertColors resizeMode="contain" source={require("../assets/tasklink-logo.jpg")} style={styles.logoImage} />
           </View>
           <Text accessibilityRole="header" style={styles.brand} variant="authDisplay">TASKLINK</Text>
           <Text style={styles.tagline} variant="cardTitle">Find work. Hire locally.</Text>
@@ -42,6 +41,7 @@ const styles = StyleSheet.create({
   cityText: { color: authColors.secondary },
   brandBlock: { alignItems: "center", marginTop: 10 },
   logoTile: { width: 66, height: 66, marginBottom: 24, alignItems: "center", justifyContent: "center", borderRadius: 20, borderWidth: 1, borderColor: "rgba(15,118,110,0.28)", backgroundColor: "rgba(255,255,255,0.82)", shadowColor: authColors.brightTeal, shadowOpacity: 0.24, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 4 },
+  logoImage: { width: 60, height: 60, borderRadius: 16 },
   brand: { color: authColors.text, letterSpacing: 4.5 },
   tagline: { marginTop: 10, color: authColors.secondary, fontWeight: "400" },
   actions: { gap: 12 }
