@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
     borderBottomColor: palette.border,
     backgroundColor: palette.surface
   },
-  headerTitle: { color: palette.text },
+  headerTitle: { color: palette.primary },
   list: { flex: 1 },
   listContent: { flexGrow: 1, paddingHorizontal: 16 },
   listHeader: { paddingTop: 12 },

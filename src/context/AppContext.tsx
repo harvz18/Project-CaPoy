@@ -113,6 +113,7 @@ type LoginInput = {
 };
 
 type TaskInput = {
+  draftId?: string;
   title: string;
   description: string;
   category: string;

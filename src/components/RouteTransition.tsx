@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
 
 function getTabIndex(routeName: string) {
   if (routeName === "worker-dashboard" || routeName === "client-dashboard") return 0;
-  if (routeName === "jobs" || routeName === "post-task") return 1;
+  if (routeName === "jobs" || routeName === "client-tasks") return 1;
   if (routeName === "chat/index" || routeName === "chat/[id]") return 2;
   if (routeName === "profile") return 3;
   return undefined;

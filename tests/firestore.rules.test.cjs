@@ -270,6 +270,39 @@ test("private profiles are owner-only while public profiles are authenticated-re
   assert.equal(publicSnapshot.data().address, undefined);
 });
 
+test("task drafts are private to their employer and remain mutable until publication", async () => {
+  const now = "2026-01-01T00:00:00.000Z";
+  const later = "2026-01-01T00:05:00.000Z";
+  const draftRef = doc(dbFor(CLIENT_ID), "taskDrafts", "draft-1");
+  const draft = {
+    clientId: CLIENT_ID,
+    formData: { title: "Repair the kitchen sink", category: "Plumbing" },
+    currentStep: 1,
+    completionPercent: 35,
+    createdAt: now,
+    updatedAt: now
+  };
+
+  await assertSucceeds(setDoc(draftRef, draft));
+  await assertSucceeds(getDoc(draftRef));
+  await assertSucceeds(getDocs(query(
+    collection(dbFor(CLIENT_ID), "taskDrafts"),
+    where("clientId", "==", CLIENT_ID)
+  )));
+  await assertSucceeds(updateDoc(draftRef, {
+    currentStep: 2,
+    completionPercent: 70,
+    updatedAt: later
+  }));
+
+  await assertFails(getDoc(doc(dbFor(WORKER_ID), "taskDrafts", "draft-1")));
+  await assertFails(getDoc(doc(dbFor(OUTSIDER_ID), "taskDrafts", "draft-1")));
+  await assertFails(updateDoc(doc(dbFor(WORKER_ID), "taskDrafts", "draft-1"), { updatedAt: later }));
+  await assertFails(setDoc(doc(dbFor(WORKER_ID), "taskDrafts", "forged"), draft));
+  await assertFails(updateDoc(draftRef, { clientId: WORKER_ID }));
+  await assertSucceeds(deleteDoc(draftRef));
+});
+
 test("worker dashboard startup queries are all authorized", async () => {
   await testEnvironment.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
@@ -917,6 +950,38 @@ test("only a client can create an open task owned by that client", async () => {
     longitude: 122.96,
     updatedAt: "2026-01-01T00:01:00.000Z"
   }));
+});
+
+test("publishing can atomically create the task and payment while removing its owner draft", async () => {
+  const clientDb = dbFor(CLIENT_ID);
+  const draftRef = doc(clientDb, "taskDrafts", "publish-draft");
+  const now = "2026-01-01T00:00:00.000Z";
+  await assertSucceeds(setDoc(draftRef, {
+    clientId: CLIENT_ID,
+    formData: { title: "Repair a sink" },
+    currentStep: 3,
+    completionPercent: 100,
+    createdAt: now,
+    updatedAt: now
+  }));
+
+  const taskId = "draft-published-task";
+  const batch = writeBatch(clientDb);
+  batch.set(doc(clientDb, "tasks", taskId), taskData({ paymentStatus: "Pending" }));
+  batch.set(doc(clientDb, "payments", taskId), {
+    id: taskId,
+    taskId,
+    clientId: CLIENT_ID,
+    paymentMethod: "Cash",
+    paymentStatus: "Pending",
+    createdAt: now,
+    updatedAt: now
+  });
+  batch.delete(draftRef);
+  await assertSucceeds(batch.commit());
+  assert.equal((await getDoc(draftRef)).exists(), false);
+  assert.equal((await getDoc(doc(clientDb, "tasks", taskId))).exists(), true);
+  assert.equal((await getDoc(doc(clientDb, "payments", taskId))).exists(), true);
 });
 
 test("an unsettled TASKLINK fee lock blocks direct new-task creation", async () => {

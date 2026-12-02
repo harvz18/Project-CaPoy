@@ -1,8 +1,12 @@
 import Feather from "@expo/vector-icons/Feather";
-import { useRouter } from "expo-router";
+import { BlurTargetView, BlurView } from "expo-blur";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Modal, Pressable, ScrollView, ScrollViewInstance, StyleSheet, View } from "react-native";
+import type { ComponentRef } from "react";
+import { Animated, BackHandler, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, View } from "react-native";
 import { AppText as Text, AppTextInput as TextInput } from "../src/components/AppText";
+import { ConfirmActionOverlay } from "../src/components/ConfirmActionOverlay";
+import { usePrefersReducedMotion } from "../src/components/RouteTransition";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   DateTimePickerSheet,
@@ -15,10 +19,11 @@ import {
 import LocationMap from "../src/components/LocationMap";
 import { taskCategories, workerCapabilities } from "../src/constants/capabilities";
 import { useApp } from "../src/context/AppContext";
-import { useTasklinkBack } from "../src/hooks/useTasklinkBack";
 import { captureForegroundLocation } from "../src/services/locationService";
-import { DurationUnit, PaymentMethod, PricingMode, ScheduleMode } from "../src/types";
+import { DurationUnit, PaymentMethod, PricingMode, ScheduleMode, Task } from "../src/types";
+import type { TaskDraftFormData } from "../src/types/taskDraft";
 import { durationToMilliseconds, PAYMENT_METHOD_OPTIONS } from "../src/domain/taskMarketplace";
+import { getTaskDraftCompletion } from "../src/domain/taskDraft";
 import { parseCoordinate } from "../src/utils/location";
 import { sanitizeDurationInput, sanitizeMoneyInput } from "../src/utils/numericInput";
 import { AddressDetails, formatTaskAddressDetails } from "../src/utils/address";
@@ -26,20 +31,21 @@ import { ReverseGeocodeResult, reverseGeocodeSelectedPin } from "../src/services
 import { getTaskPostingErrors, TaskPostingField } from "../src/domain/taskPosting";
 import { estimateServiceFee, formatCentavos } from "../src/domain/platformRevenue";
 import { checkTaskPostingFeeEligibility, loadPlatformRevenueConfig, TaskPostingFeeEligibility } from "../src/services/platformRevenueService";
+import { loadTaskDraft, saveTaskDraft } from "../src/services/taskDraftService";
 
 const palette = {
-  background: "#F7FAF8",
+  background: "#F8FAFC",
   surface: "#FFFFFF",
-  surfaceLow: "#F1F4F3",
-  surfaceContainer: "#EBEFED",
-  primary: "#005C55",
-  secondary: "#855300",
-  secondaryFixed: "#FFDDB8",
-  text: "#181C1C",
-  textStrong: "#111827",
-  muted: "#3E4947",
-  outline: "#6E7977",
-  outlineVariant: "#BDC9C6",
+  surfaceLow: "#F8FAFC",
+  surfaceContainer: "#F1F5F9",
+  primary: "#0D9488",
+  secondary: "#D97706",
+  secondaryFixed: "#FDE68A",
+  text: "#0F172A",
+  textStrong: "#0F172A",
+  muted: "#475569",
+  outline: "#64748B",
+  outlineVariant: "#E2E8F0",
   white: "#FFFFFF"
 };
 
@@ -55,10 +61,17 @@ const radiusOptions = [
   { label: "Barangay", value: "500", helper: "Good for most local tasks" },
   { label: "Wide area", value: "1000", helper: "Allows workers a little farther away" }
 ];
+const stepLabels = ["Details", "Location", "Work Terms", "Review"] as const;
+const stepFields: TaskPostingField[][] = [
+  ["category", "title", "description", "capabilities"],
+  ["landmark", "address", "pin"],
+  ["budget", "duration", "schedule", "payment"]
+];
 
 export default function PostTaskScreen() {
   const router = useRouter();
-  const goBack = useTasklinkBack();
+  const reduceMotion = usePrefersReducedMotion();
+  const { draftId: draftIdParam, origin = "home" } = useLocalSearchParams<{ draftId?: string; origin?: "home" | "tasks" }>();
   const insets = useSafeAreaInsets();
   const { actionLoading, createTask, currentUser, error } = useApp();
   const [title, setTitle] = useState("");
@@ -99,14 +112,54 @@ export default function PostTaskScreen() {
   const [schedulePickerOpen, setSchedulePickerOpen] = useState(false);
   const [scheduleMinimum, setScheduleMinimum] = useState(() => new Date());
   const [formErrors, setFormErrors] = useState<Partial<Record<TaskPostingField, string>>>({});
-  const [overviewOpen, setOverviewOpen] = useState(false);
+  const [currentStep, setCurrentStep] = useState(0);
+  const [activeDraftId, setActiveDraftId] = useState(typeof draftIdParam === "string" ? draftIdParam : undefined);
+  const [draftLoading, setDraftLoading] = useState(Boolean(draftIdParam));
+  const [draftError, setDraftError] = useState("");
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [closeConfirmationOpen, setCloseConfirmationOpen] = useState(false);
   const [successOpen, setSuccessOpen] = useState(false);
+  const [createdTask, setCreatedTask] = useState<Task>();
   const [postingTask, setPostingTask] = useState(false);
+  const [closing, setClosing] = useState(false);
   const formScrollRef = useRef<ScrollViewInstance>(null);
+  const blurTargetRef = useRef<ComponentRef<typeof View>>(null);
+  const popupProgress = useRef(new Animated.Value(0.82)).current;
+  const popupAnimationRef = useRef<Animated.CompositeAnimation | null>(null);
+  const closeInFlightRef = useRef(false);
   const postTaskInFlightRef = useRef(false);
+  const baselineDraftRef = useRef("");
+  const draftLoadAttemptRef = useRef(false);
+  const requestCloseRef = useRef<() => void>(() => undefined);
   const mapCenter = parseCoordinate(latitude) !== undefined && parseCoordinate(longitude) !== undefined
     ? { latitude: parseCoordinate(latitude) as number, longitude: parseCoordinate(longitude) as number }
     : undefined;
+
+  useEffect(() => {
+    popupAnimationRef.current?.stop();
+    if (reduceMotion) {
+      popupProgress.setValue(1);
+      return () => undefined;
+    }
+    popupProgress.setValue(0.82);
+    const animation = Animated.sequence([
+      Animated.timing(popupProgress, {
+        toValue: 1.045,
+        duration: 180,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true
+      }),
+      Animated.spring(popupProgress, {
+        toValue: 1,
+        friction: 5,
+        tension: 140,
+        useNativeDriver: true
+      })
+    ]);
+    popupAnimationRef.current = animation;
+    animation.start();
+    return () => animation.stop();
+  }, [popupProgress, reduceMotion]);
 
   useEffect(() => {
     void loadPlatformRevenueConfig()
@@ -120,6 +173,38 @@ export default function PostTaskScreen() {
 
   useEffect(() => {
     void checkTaskPostingFeeEligibility().then(setPostingFeeEligibility).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!baselineDraftRef.current) baselineDraftRef.current = JSON.stringify(getDraftFormData());
+  }, []);
+
+  useEffect(() => {
+    if (!activeDraftId || !currentUser || draftLoadAttemptRef.current) {
+      if (!activeDraftId) setDraftLoading(false);
+      return;
+    }
+    draftLoadAttemptRef.current = true;
+    setDraftLoading(true);
+    setDraftError("");
+    void loadTaskDraft(activeDraftId, currentUser.id)
+      .then((draft) => {
+        applyDraftFormData(draft.formData);
+        setCurrentStep(Math.max(0, Math.min(3, draft.currentStep)));
+        baselineDraftRef.current = JSON.stringify(draft.formData);
+      })
+      .catch((loadError) => {
+        setDraftError(loadError instanceof Error ? loadError.message : "Unable to load this draft.");
+      })
+      .finally(() => setDraftLoading(false));
+  }, [activeDraftId, currentUser]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
+      requestCloseRef.current();
+      return true;
+    });
+    return () => subscription.remove();
   }, []);
 
   async function useDeviceLocation() {
@@ -263,6 +348,58 @@ export default function PostTaskScreen() {
     setDurationValue(String(Math.min(365, Math.max(1, current + step))));
   }
 
+  function getDraftFormData(): TaskDraftFormData {
+    return {
+      title,
+      description,
+      category,
+      location,
+      locationAddress,
+      addressDetails,
+      latitude,
+      longitude,
+      locationSource,
+      locationCapturedAt,
+      locationAccuracyMeters,
+      geofenceRadius,
+      requiredCapabilities,
+      wage,
+      pricingMode,
+      durationValue,
+      durationUnit,
+      scheduleMode,
+      scheduleStart,
+      scheduleDate,
+      perksText,
+      paymentMethod
+    };
+  }
+
+  function applyDraftFormData(data: TaskDraftFormData) {
+    setTitle(data.title ?? "");
+    setDescription(data.description ?? "");
+    setCategory(data.category ?? "");
+    setLocation(data.location ?? "");
+    setLocationAddress(data.locationAddress ?? "");
+    setAddressDetails(data.addressDetails ?? { city: "Bacolod City" });
+    setLatitude(data.latitude ?? "");
+    setLongitude(data.longitude ?? "");
+    setLocationSource(data.locationSource);
+    setLocationCapturedAt(data.locationCapturedAt);
+    setLocationAccuracyMeters(data.locationAccuracyMeters);
+    setGeofenceRadius(data.geofenceRadius ?? "500");
+    setRequiredCapabilities(data.requiredCapabilities ?? []);
+    setWage(data.wage ?? "");
+    setPricingMode(data.pricingMode ?? "fixed");
+    setDurationValue(data.durationValue ?? "1");
+    setDurationUnit(data.durationUnit ?? "day");
+    setScheduleMode(data.scheduleMode ?? "fixed");
+    setScheduleStart(data.scheduleStart ?? "");
+    setScheduleDate(data.scheduleDate ?? "");
+    setPerksText(data.perksText ?? "");
+    setPaymentMethod(data.paymentMethod ?? "Cash");
+  }
+
   function buildTaskInput() {
     const durationNumber = Number(durationValue);
     const parsedStart = scheduleMode === "fixed" ? parseLocalDateTime(scheduleStart) : undefined;
@@ -271,6 +408,7 @@ export default function PostTaskScreen() {
       : undefined;
     const exactAddress = locationAddress.trim() || formatTaskAddressDetails(addressDetails);
     return {
+      draftId: activeDraftId,
       title, description, category, location, locationAddress: exactAddress,
       latitude: parseCoordinate(latitude), longitude: parseCoordinate(longitude),
       geofenceRadius: Number(geofenceRadius) || 500, locationCapturedAt, locationAccuracyMeters, locationSource,
@@ -283,14 +421,120 @@ export default function PostTaskScreen() {
     };
   }
 
-  function openOverview() {
+  function validateStep(step: number) {
     const errors = getTaskPostingErrors(buildTaskInput());
-    setFormErrors(errors);
-    if (Object.keys(errors).length) {
+    const relevantFields = stepFields[step] ?? [];
+    const relevantErrors = Object.fromEntries(
+      Object.entries(errors).filter(([field]) => relevantFields.includes(field as TaskPostingField))
+    ) as Partial<Record<TaskPostingField, string>>;
+    setFormErrors((current) => {
+      const next = { ...current };
+      relevantFields.forEach((field) => { delete next[field]; });
+      return { ...next, ...relevantErrors };
+    });
+    if (Object.keys(relevantErrors).length) {
       formScrollRef.current?.scrollTo({ y: 0, animated: true });
+      return false;
+    }
+    return true;
+  }
+
+  function goToNextStep() {
+    if (currentStep < 3 && !validateStep(currentStep)) return;
+    setCurrentStep((step) => Math.min(3, step + 1));
+    formScrollRef.current?.scrollTo({ y: 0, animated: false });
+  }
+
+  function goToPreviousStep() {
+    setCurrentStep((step) => Math.max(0, step - 1));
+    formScrollRef.current?.scrollTo({ y: 0, animated: false });
+  }
+
+  function editStep(step: number) {
+    setCurrentStep(step);
+    formScrollRef.current?.scrollTo({ y: 0, animated: false });
+  }
+
+  function finishDismissPostTask() {
+    if (router.canGoBack()) router.back();
+    else router.replace(origin === "tasks" ? "/client-tasks" : "/client-dashboard");
+  }
+
+  function dismissPostTask() {
+    if (closeInFlightRef.current) return;
+    closeInFlightRef.current = true;
+    setClosing(true);
+    popupAnimationRef.current?.stop();
+    if (reduceMotion) {
+      finishDismissPostTask();
       return;
     }
-    setOverviewOpen(true);
+    const animation = Animated.sequence([
+      Animated.timing(popupProgress, {
+        toValue: 1.035,
+        duration: 80,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true
+      }),
+      Animated.timing(popupProgress, {
+        toValue: 0.82,
+        duration: 160,
+        easing: Easing.in(Easing.cubic),
+        useNativeDriver: true
+      })
+    ]);
+    popupAnimationRef.current = animation;
+    animation.start(({ finished }) => {
+      if (finished) finishDismissPostTask();
+      else {
+        closeInFlightRef.current = false;
+        setClosing(false);
+      }
+    });
+  }
+
+  function requestClose() {
+    if (mapOpen) {
+      setMapOpen(false);
+      return;
+    }
+    if (categoryOpen || capabilityPickerOpen || durationOpen) {
+      setCategoryOpen(false);
+      setCapabilityPickerOpen(false);
+      setDurationOpen(false);
+      return;
+    }
+    const draftData = getDraftFormData();
+    const changed = JSON.stringify(draftData) !== baselineDraftRef.current;
+    if (changed) {
+      setCloseConfirmationOpen(true);
+      return;
+    }
+    dismissPostTask();
+  }
+  requestCloseRef.current = requestClose;
+
+  async function saveCurrentDraftAndClose() {
+    if (!currentUser) return;
+    setSavingDraft(true);
+    setDraftError("");
+    try {
+      const formData = getDraftFormData();
+      const saved = await saveTaskDraft({
+        draftId: activeDraftId,
+        clientId: currentUser.id,
+        formData,
+        currentStep,
+        completionPercent: getTaskDraftCompletion(formData)
+      });
+      setActiveDraftId(saved.id);
+      baselineDraftRef.current = JSON.stringify(formData);
+      dismissPostTask();
+    } catch (saveError) {
+      setDraftError(saveError instanceof Error ? saveError.message : "Unable to save this draft.");
+    } finally {
+      setSavingDraft(false);
+    }
   }
 
   async function handlePostTask() {
@@ -305,7 +549,6 @@ export default function PostTaskScreen() {
         const eligibility = await checkTaskPostingFeeEligibility();
         setPostingFeeEligibility(eligibility);
         if (!eligibility.allowed) {
-          setOverviewOpen(false);
           return;
         }
       } catch {
@@ -317,12 +560,14 @@ export default function PostTaskScreen() {
       const errors = getTaskPostingErrors(input);
       setFormErrors(errors);
       if (Object.keys(errors).length) {
-        setOverviewOpen(false);
+        const firstInvalidStep = stepFields.findIndex((fields) => fields.some((field) => errors[field]));
+        setCurrentStep(firstInvalidStep >= 0 ? firstInvalidStep : 0);
         formScrollRef.current?.scrollTo({ y: 0, animated: true });
         return;
       }
-      await createTask(input);
-      setOverviewOpen(false);
+      const task = await createTask(input);
+      setCreatedTask(task);
+      baselineDraftRef.current = JSON.stringify(getDraftFormData());
       setSuccessOpen(true);
     } catch {
       // AppContext exposes the readable error message.
@@ -333,29 +578,71 @@ export default function PostTaskScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+    <>
+    <View style={[styles.overlayRoot, { paddingTop: Math.max(insets.top + 8, 16), paddingBottom: Math.max(insets.bottom + 8, 16) }]}>
+    <BlurView
+      blurMethod="dimezisBlurViewSdk31Plus"
+      blurReductionFactor={1}
+      intensity={42}
+      pointerEvents="none"
+      style={styles.overlayFill}
+      tint="dark"
+    />
+    <Pressable
+      accessibilityLabel="Close post task"
+      accessibilityRole="button"
+      disabled={closing}
+      onPress={requestClose}
+      style={styles.overlayBackdrop}
+    />
+    <Animated.View
+      accessibilityViewIsModal
+      pointerEvents={closing ? "none" : "auto"}
+      style={[
+        styles.popupSurface,
+        {
+          opacity: popupProgress.interpolate({ inputRange: [0.82, 0.9, 1], outputRange: [0, 1, 1], extrapolate: "clamp" }),
+          transform: [{ scale: popupProgress }]
+        }
+      ]}
+    >
+    <BlurTargetView ref={blurTargetRef} style={styles.blurTarget}>
+    <SafeAreaView style={styles.safeArea} edges={[]}>
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Pressable accessibilityLabel="Go back" accessibilityRole="button" onPress={goBack} style={styles.closeButton}>
-            <Feather accessibilityElementsHidden color={palette.muted} name="x" size={22} />
-          </Pressable>
-          <Text style={styles.headerTitle}>Post a Task</Text>
-        </View>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{currentUser?.fullName?.trim().charAt(0).toUpperCase() || "T"}</Text>
-        </View>
+        <Text style={styles.headerTitle}>Post a Task</Text>
+        <Pressable accessibilityLabel="Close post task" accessibilityRole="button" onPress={requestClose} style={styles.closeButton}>
+          <Feather accessibilityElementsHidden color="#DC2626" name="x" size={22} />
+        </Pressable>
       </View>
+
+      <View accessibilityLabel={`Step ${currentStep + 1} of 4, ${stepLabels[currentStep]}`} accessibilityRole="progressbar" style={styles.progressHeader}>
+        {stepLabels.map((label, index) => (
+          <View key={label} style={styles.progressItem}>
+            <View style={[styles.progressDot, index <= currentStep && styles.progressDotActive]}>
+              {index < currentStep ? <Feather accessibilityElementsHidden color={palette.white} name="check" size={12} /> : <Text style={[styles.progressNumber, index <= currentStep && styles.progressNumberActive]}>{index + 1}</Text>}
+            </View>
+            <Text numberOfLines={1} style={[styles.progressLabel, index === currentStep && styles.progressLabelActive]}>{label}</Text>
+          </View>
+        ))}
+        <View pointerEvents="none" style={styles.progressLine} />
+        <View pointerEvents="none" style={[styles.progressLineFill, { width: `${currentStep * 25}%` }]} />
+      </View>
+
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} keyboardVerticalOffset={0} style={styles.keyboardAvoiding}>
 
       <ScrollView
         ref={formScrollRef}
-        contentContainerStyle={[styles.content, { paddingBottom: 202 + insets.bottom }]}
+        contentContainerStyle={[styles.content, { paddingBottom: 20 }]}
         onScrollBeginDrag={() => { setCategoryOpen(false); setCapabilityPickerOpen(false); setDurationOpen(false); }}
         showsVerticalScrollIndicator={false}
       >
         <View>
-          <Text style={styles.heroTitle}>Need a hand?</Text>
-          <Text style={styles.heroText}>Describe what you need help with and find a neighbor to help you today.</Text>
+          <Text style={styles.heroTitle}>{stepLabels[currentStep]}</Text>
+          <Text style={styles.heroText}>{getStepDescription(currentStep)}</Text>
         </View>
+
+        {draftLoading ? <View style={styles.draftNotice}><Text style={styles.draftNoticeText}>Loading your saved draft…</Text></View> : null}
+        {draftError ? <Text accessibilityRole="alert" style={styles.errorText}>{draftError}</Text> : null}
 
         {postingFeeEligibility && !postingFeeEligibility.allowed ? (
           <View style={styles.unsettledFeeNotice}>
@@ -370,6 +657,7 @@ export default function PostTaskScreen() {
         ) : null}
 
         <View style={styles.formCard}>
+          {currentStep === 0 ? <>
           <Field label="Task Category *" style={categoryOpen ? styles.dropdownFieldOpen : undefined}>
             <Pressable
               accessibilityRole="button"
@@ -398,7 +686,9 @@ export default function PostTaskScreen() {
             />
             {formErrors.title ? <Text accessibilityRole="alert" style={styles.fieldError}>{formErrors.title}</Text> : null}
           </Field>
+          </> : null}
 
+          {currentStep === 1 ? <>
           <Field label="Landmark *">
             <View style={styles.locationInputWrap}>
               <TextInput
@@ -522,7 +812,9 @@ export default function PostTaskScreen() {
               {formErrors.pin ? <Text accessibilityRole="alert" style={styles.fieldError}>{formErrors.pin}</Text> : null}
             </View>
           </Field>
+          </> : null}
 
+          {currentStep === 0 ? <>
           <Field label="Required Capabilities *" style={capabilityPickerOpen ? styles.dropdownFieldOpen : undefined}>
             <Pressable
               accessibilityLabel="Select required capabilities"
@@ -576,7 +868,9 @@ export default function PostTaskScreen() {
             <Text style={styles.helperText}>{requiredCapabilities.length}/3 selected. Taskers must have every selected capability.</Text>
             {formErrors.capabilities ? <Text accessibilityRole="alert" style={styles.fieldError}>{formErrors.capabilities}</Text> : null}
           </Field>
+          </> : null}
 
+          {currentStep === 2 ? <>
           <Field label="Pricing">
             <View style={styles.paymentRow}>
               {(["fixed", "bidding"] as PricingMode[]).map((mode) => (
@@ -731,7 +1025,9 @@ export default function PostTaskScreen() {
             </Text>
             {formErrors.payment ? <Text accessibilityRole="alert" style={styles.fieldError}>{formErrors.payment}</Text> : null}
           </Field>
+          </> : null}
 
+          {currentStep === 0 ? <>
           <Field label="Task Description *">
             <TextInput
               multiline
@@ -744,29 +1040,54 @@ export default function PostTaskScreen() {
             />
             {formErrors.description ? <Text accessibilityRole="alert" style={styles.fieldError}>{formErrors.description}</Text> : null}
           </Field>
+          </> : null}
+
+          {currentStep === 3 ? <ReviewStep
+            address={buildTaskInput().locationAddress || "Not provided"}
+            capabilities={requiredCapabilities.join(", ") || "Not selected"}
+            category={category || "Not selected"}
+            description={description || "No description"}
+            duration={`${durationValue} ${durationValue === "1" ? durationUnit : `${durationUnit}s`}`}
+            landmark={location || "Not provided"}
+            mapSummary={mapCenter ? `${mapCenter.latitude.toFixed(5)}, ${mapCenter.longitude.toFixed(5)} · ${geofenceRadius} m radius` : "No pin selected"}
+            onEdit={editStep}
+            paymentMethod={paymentMethod}
+            perks={perksText.trim() || "None"}
+            pricing={pricingMode === "fixed" ? `Fixed price · ₱${wage}` : "Open to offers"}
+            schedule={scheduleMode === "anytime"
+              ? scheduleDate ? `Anytime on ${formatFriendlyDate(parseLocalDate(scheduleDate) ?? new Date(), "date")}` : "Not selected"
+              : scheduleStart ? formatFriendlyDate(parseLocalDateTime(scheduleStart) ?? new Date()) : "Not selected"}
+            title={title || "Untitled task"}
+          /> : null}
         </View>
 
-        <View style={styles.tipCard}>
+        {currentStep < 3 ? <View style={styles.tipCard}>
           <Feather accessibilityElementsHidden color={palette.secondary} name="info" size={19} />
           <View style={styles.flex}>
             <Text style={styles.tipTitle}>Reliability Tip</Text>
             <Text style={styles.tipText}>Providing clear details and a fair wage helps you find a helper faster.</Text>
           </View>
-        </View>
+        </View> : null}
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
       </ScrollView>
 
-      <View style={[styles.bottomAction, { bottom: 58 + Math.max(insets.bottom, 10), paddingBottom: 16 }]}>
+      <View style={[styles.bottomAction, { paddingBottom: 10 }]}>
+        {currentStep > 0 ? (
+          <Pressable accessibilityRole="button" disabled={actionLoading || postingTask || draftLoading} onPress={goToPreviousStep} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
+            <Text style={styles.backButtonText}>Back</Text>
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityState={{ disabled: actionLoading || postingTask }}
-          disabled={actionLoading || postingTask}
-          onPress={openOverview}
-          style={({ pressed }) => [styles.postButton, (actionLoading || postingTask) && styles.disabled, pressed && !postingTask && styles.pressed]}
+          accessibilityState={{ disabled: actionLoading || postingTask || draftLoading }}
+          disabled={actionLoading || postingTask || draftLoading}
+          onPress={currentStep === 3 ? handlePostTask : goToNextStep}
+          style={({ pressed }) => [styles.postButton, styles.flexAction, (actionLoading || postingTask || draftLoading) && styles.disabled, pressed && !postingTask && styles.pressed]}
         >
-          <Text style={styles.postButtonText}>{actionLoading || postingTask ? "Posting..." : "Review Task"}</Text>
+          <Text style={styles.postButtonText}>{actionLoading || postingTask ? "Posting…" : currentStep === 3 ? "Post Task" : "Continue"}</Text>
         </Pressable>
       </View>
+      </KeyboardAvoidingView>
 
 
       <Modal animationType="slide" visible={mapOpen} onRequestClose={() => setMapOpen(false)}>
@@ -818,47 +1139,17 @@ export default function PostTaskScreen() {
         </SafeAreaView>
       </Modal>
 
-      <Modal animationType="slide" visible={overviewOpen} onRequestClose={() => { if (!postingTask) setOverviewOpen(false); }}>
-        <SafeAreaView style={styles.mapModalSafeArea} edges={["top", "left", "right"]}>
-          <View style={styles.mapModalHeader}>
-            <View>
-              <Text style={styles.mapModalTitle}>Task Overview</Text>
-              <Text style={styles.mapModalSubtitle}>Review the details before posting. Use Back to make changes.</Text>
-            </View>
-            <Pressable accessibilityLabel="Return to task form" accessibilityRole="button" disabled={postingTask} onPress={() => setOverviewOpen(false)} style={[styles.modalCloseButton, postingTask && styles.disabled]}>
-              <Text style={styles.modalCloseText}>Back</Text>
-            </Pressable>
-          </View>
-          <ScrollView contentContainerStyle={styles.overviewContent} showsVerticalScrollIndicator={false}>
-            <OverviewRow label="Task title" value={title} />
-            <OverviewRow label="Description" value={description || "No additional notes"} />
-            <OverviewRow label="Category" value={category} />
-            <OverviewRow label="Required capabilities" value={requiredCapabilities.join(", ")} />
-            <OverviewRow label="Address" value={buildTaskInput().locationAddress || ""} />
-            <OverviewRow label="Landmark" value={location} />
-            <OverviewRow label="City" value="Bacolod City" />
-            <OverviewRow label="Map location" value={mapCenter ? `${mapCenter.latitude.toFixed(5)}, ${mapCenter.longitude.toFixed(5)} · ${geofenceRadius} m check-in radius` : "No pin selected"} />
-            <OverviewRow label="Pricing" value={pricingMode === "fixed" ? `Fixed price · ₱${wage}` : "Open to offers"} />
-            <OverviewRow label="Duration" value={`${durationValue} ${durationValue === "1" ? durationUnit : `${durationUnit}s`}`} />
-            <OverviewRow label="Schedule" value={scheduleMode === "anytime" ? `Anytime on ${scheduleDate}` : formatFriendlyDate(parseLocalDateTime(scheduleStart) ?? new Date())} />
-            {perksText.trim() ? <OverviewRow label="Perks" value={perksText} /> : null}
-            <OverviewRow label="Payment method" value={paymentMethod} />
-            {error ? <Text accessibilityRole="alert" style={styles.fieldError}>{error}</Text> : null}
-            <Pressable accessibilityRole="button" accessibilityState={{ disabled: actionLoading || postingTask }} disabled={actionLoading || postingTask} onPress={handlePostTask} style={[styles.postButton, (actionLoading || postingTask) && styles.disabled]}>
-              <Text style={styles.postButtonText}>{actionLoading || postingTask ? "Posting..." : "Confirm & Post Task"}</Text>
-            </Pressable>
-          </ScrollView>
-        </SafeAreaView>
-      </Modal>
-
-      <Modal animationType="fade" transparent visible={successOpen} onRequestClose={() => router.replace("/client-dashboard")}>
+      <Modal animationType="fade" transparent visible={successOpen} onRequestClose={dismissPostTask}>
         <View style={styles.successBackdrop}>
           <View style={styles.successCard}>
             <View style={styles.successIcon}><Feather accessibilityElementsHidden color={palette.white} name="check" size={28} /></View>
-            <Text style={styles.successTitle}>Task Posted Successfully!</Text>
+            <Text style={styles.successTitle}>Task posted</Text>
             <Text style={styles.successText}>Your task is now available for eligible workers.</Text>
-            <Pressable accessibilityRole="button" onPress={() => router.replace("/client-dashboard")} style={styles.postButton}>
-              <Text style={styles.postButtonText}>Go to Dashboard</Text>
+            {createdTask ? <Pressable accessibilityRole="button" onPress={() => router.replace(`/task/${createdTask.id}`)} style={styles.postButton}>
+              <Text style={styles.postButtonText}>View Task</Text>
+            </Pressable> : null}
+            <Pressable accessibilityRole="button" onPress={dismissPostTask} style={styles.successDoneButton}>
+              <Text style={styles.successDoneText}>Done</Text>
             </Pressable>
           </View>
         </View>
@@ -877,6 +1168,23 @@ export default function PostTaskScreen() {
         visible={schedulePickerOpen}
       />
     </SafeAreaView>
+    </BlurTargetView>
+    </Animated.View>
+    </View>
+    <ConfirmActionOverlay
+      actions={[
+        { label: "Continue editing", tone: "secondary", onPress: () => undefined },
+        { label: savingDraft ? "Saving…" : "Save draft", tone: "primary", onPress: saveCurrentDraftAndClose },
+        { label: "Discard changes", tone: "danger", onPress: dismissPostTask }
+      ]}
+      blurTarget={blurTargetRef}
+      busy={savingDraft}
+      message="Save your progress to continue later, or discard only the changes made in this form."
+      onClose={() => setCloseConfirmationOpen(false)}
+      title="Leave Post a Task?"
+      visible={closeConfirmationOpen}
+    />
+    </>
   );
 }
 
@@ -916,6 +1224,85 @@ function OverviewRow({ label, value }: { label: string; value: string }) {
   return <View style={styles.overviewRow}><Text style={styles.overviewLabel}>{label}</Text><Text style={styles.overviewValue}>{value}</Text></View>;
 }
 
+function ReviewStep({
+  address,
+  capabilities,
+  category,
+  description,
+  duration,
+  landmark,
+  mapSummary,
+  onEdit,
+  paymentMethod,
+  perks,
+  pricing,
+  schedule,
+  title
+}: {
+  address: string;
+  capabilities: string;
+  category: string;
+  description: string;
+  duration: string;
+  landmark: string;
+  mapSummary: string;
+  onEdit: (step: number) => void;
+  paymentMethod: string;
+  perks: string;
+  pricing: string;
+  schedule: string;
+  title: string;
+}) {
+  return (
+    <View style={styles.reviewSections}>
+      <ReviewSection onEdit={() => onEdit(0)} title="Details">
+        <OverviewRow label="Task" value={title} />
+        <OverviewRow label="Category" value={category} />
+        <OverviewRow label="Capabilities" value={capabilities} />
+        <OverviewRow label="Description" value={description} />
+      </ReviewSection>
+      <ReviewSection onEdit={() => onEdit(1)} title="Location">
+        <OverviewRow label="Address" value={address} />
+        <OverviewRow label="Landmark" value={landmark} />
+        <OverviewRow label="Task pin" value={mapSummary} />
+      </ReviewSection>
+      <ReviewSection onEdit={() => onEdit(2)} title="Work Terms">
+        <OverviewRow label="Pricing" value={pricing} />
+        <OverviewRow label="Duration" value={duration} />
+        <OverviewRow label="Schedule" value={schedule} />
+        <OverviewRow label="Payment" value={paymentMethod} />
+        <OverviewRow label="Optional perks" value={perks} />
+      </ReviewSection>
+      <View style={styles.reviewNotice}>
+        <Feather accessibilityElementsHidden color={palette.primary} name="shield" size={19} />
+        <Text style={styles.reviewNoticeText}>Posting creates the task and its pending payment record together. Worker selection and payment confirmation remain separate actions.</Text>
+      </View>
+    </View>
+  );
+}
+
+function ReviewSection({ children, onEdit, title }: { children: React.ReactNode; onEdit: () => void; title: string }) {
+  return (
+    <View style={styles.reviewSection}>
+      <View style={styles.reviewSectionHeader}>
+        <Text style={styles.reviewSectionTitle}>{title}</Text>
+        <Pressable accessibilityLabel={`Edit ${title}`} accessibilityRole="button" onPress={onEdit} style={styles.reviewEditButton}>
+          <Feather accessibilityElementsHidden color={palette.primary} name="edit-2" size={15} />
+          <Text style={styles.reviewEditText}>Edit</Text>
+        </Pressable>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+function getStepDescription(step: number) {
+  if (step === 0) return "Tell workers what help you need and which capabilities are required.";
+  if (step === 1) return "Set the exact Bacolod task location and the worker service radius.";
+  if (step === 2) return "Choose the budget, schedule, duration, perks, and payment method.";
+  return "Check every section before making the task visible to eligible workers.";
+}
+
 function Field({ label, children, style }: { label: string; children: React.ReactNode; style?: object }) {
   return (
     <View style={[styles.field, style]}>
@@ -926,7 +1313,27 @@ function Field({ label, children, style }: { label: string; children: React.Reac
 }
 
 const styles = StyleSheet.create({
+  overlayRoot: { flex: 1, paddingHorizontal: 12, alignItems: "center", justifyContent: "center", backgroundColor: "transparent" },
+  overlayFill: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 },
+  overlayBackdrop: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "rgba(35,43,48,0.14)" },
+  popupSurface: {
+    flex: 1,
+    width: "100%",
+    maxWidth: 720,
+    maxHeight: 840,
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.72)",
+    backgroundColor: palette.background,
+    shadowColor: "#0F172A",
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.22,
+    shadowRadius: 18,
+    elevation: 18
+  },
+  blurTarget: { flex: 1, borderRadius: 22, overflow: "hidden" },
   safeArea: { flex: 1, backgroundColor: palette.background },
+  keyboardAvoiding: { flex: 1 },
   header: {
     minHeight: 56,
     paddingHorizontal: 16,
@@ -937,10 +1344,19 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#EDF1EF"
   },
-  headerLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
-  closeButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  closeButton: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#DC2626", backgroundColor: palette.surface },
   closeText: { color: palette.muted, fontSize: 22, fontWeight: "800" },
   headerTitle: { color: palette.primary, fontSize: 20, lineHeight: 28, fontWeight: "800" },
+  progressHeader: { minHeight: 62, paddingHorizontal: 12, paddingVertical: 8, flexDirection: "row", alignItems: "flex-start", backgroundColor: palette.surface, overflow: "hidden" },
+  progressItem: { flex: 1, zIndex: 2, alignItems: "center", gap: 4 },
+  progressDot: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: palette.outlineVariant, backgroundColor: palette.surface },
+  progressDotActive: { borderColor: palette.primary, backgroundColor: palette.primary },
+  progressNumber: { color: palette.muted, fontSize: 11, lineHeight: 14, fontWeight: "800" },
+  progressNumberActive: { color: palette.white },
+  progressLabel: { maxWidth: "100%", color: palette.muted, fontSize: 10, lineHeight: 14, fontWeight: "600", textAlign: "center" },
+  progressLabelActive: { color: palette.primary, fontWeight: "800" },
+  progressLine: { position: "absolute", top: 19, left: "12.5%", right: "12.5%", height: 2, backgroundColor: palette.outlineVariant },
+  progressLineFill: { position: "absolute", top: 19, left: "12.5%", maxWidth: "75%", height: 2, backgroundColor: palette.primary },
   avatar: {
     width: 32,
     height: 32,
@@ -952,9 +1368,11 @@ const styles = StyleSheet.create({
     borderColor: palette.outlineVariant
   },
   avatarText: { color: palette.secondary, fontWeight: "900" },
-  content: { padding: 16, paddingTop: 24, gap: 12 },
+  content: { padding: 16, paddingTop: 16, gap: 12 },
   heroTitle: { color: palette.primary, fontSize: 24, lineHeight: 32, fontWeight: "900" },
   heroText: { color: palette.muted, fontSize: 16, lineHeight: 24, marginTop: 4 },
+  draftNotice: { minHeight: 44, paddingHorizontal: 12, justifyContent: "center", borderRadius: 10, backgroundColor: "#E5F1EE" },
+  draftNoticeText: { color: palette.primary, fontSize: 13, lineHeight: 18, fontWeight: "700" },
   section: { paddingTop: 8 },
   formCard: {
     padding: 16,
@@ -1188,19 +1606,22 @@ const styles = StyleSheet.create({
   tipText: { color: "#653E00", fontSize: 12, lineHeight: 16 },
   errorText: { color: "#BA1A1A", fontSize: 12, lineHeight: 16, fontWeight: "700" },
   bottomAction: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    bottom: 0,
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 12,
+    flexDirection: "row",
+    gap: 10,
     backgroundColor: palette.surface,
+    borderTopWidth: 1,
+    borderTopColor: "#EDF1EF",
     shadowColor: "#000000",
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.05,
     shadowRadius: 12,
     elevation: 12
   },
+  flexAction: { flex: 1 },
+  backButton: { minWidth: 104, minHeight: 48, borderRadius: 8, borderWidth: 1, borderColor: palette.primary, alignItems: "center", justifyContent: "center", backgroundColor: palette.surface },
+  backButtonText: { color: palette.primary, fontSize: 14, lineHeight: 20, fontWeight: "800" },
   postButton: { minHeight: 48, borderRadius: 8, backgroundColor: palette.primary, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
   postButtonText: { color: palette.white, fontSize: 14, lineHeight: 20, fontWeight: "900" },
   mapModalSafeArea: { flex: 1, backgroundColor: palette.background },
@@ -1221,15 +1642,24 @@ const styles = StyleSheet.create({
   modalCloseButton: { minHeight: 40, borderRadius: 20, paddingHorizontal: 16, alignItems: "center", justifyContent: "center", backgroundColor: palette.primary },
   modalCloseText: { color: palette.white, fontSize: 14, lineHeight: 20, fontWeight: "900" },
   mapModalBody: { flex: 1, padding: 16, gap: 12 },
-  overviewContent: { padding: 16, gap: 10 },
-  overviewRow: { padding: 14, borderRadius: 10, borderWidth: 1, borderColor: palette.outlineVariant, backgroundColor: palette.surface, gap: 3 },
+  overviewRow: { paddingVertical: 9, gap: 3, borderBottomWidth: 1, borderBottomColor: "#EDF1EF" },
   overviewLabel: { color: palette.muted, fontSize: 12, lineHeight: 16, fontWeight: "800" },
   overviewValue: { color: palette.text, fontSize: 15, lineHeight: 21, fontWeight: "800" },
+  reviewSections: { gap: 12 },
+  reviewSection: { paddingHorizontal: 14, paddingBottom: 4, borderRadius: 12, borderWidth: 1, borderColor: palette.outlineVariant, backgroundColor: palette.surface },
+  reviewSectionHeader: { minHeight: 50, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, borderBottomWidth: 1, borderBottomColor: "#EDF1EF" },
+  reviewSectionTitle: { color: palette.textStrong, fontSize: 16, lineHeight: 22, fontWeight: "800" },
+  reviewEditButton: { minHeight: 44, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", gap: 5 },
+  reviewEditText: { color: palette.primary, fontSize: 13, lineHeight: 18, fontWeight: "800" },
+  reviewNotice: { padding: 12, flexDirection: "row", alignItems: "flex-start", gap: 9, borderRadius: 10, backgroundColor: "#E5F1EE" },
+  reviewNoticeText: { flex: 1, color: palette.muted, fontSize: 12, lineHeight: 17 },
   successBackdrop: { flex: 1, padding: 24, backgroundColor: "rgba(24,28,28,0.48)", alignItems: "center", justifyContent: "center" },
   successCard: { width: "100%", maxWidth: 420, padding: 24, borderRadius: 20, backgroundColor: palette.surface, alignItems: "center", gap: 12 },
   successIcon: { width: 58, height: 58, borderRadius: 29, alignItems: "center", justifyContent: "center", backgroundColor: palette.primary },
   successTitle: { color: palette.textStrong, fontSize: 21, lineHeight: 28, fontWeight: "900", textAlign: "center" },
   successText: { color: palette.muted, fontSize: 14, lineHeight: 21, textAlign: "center", marginBottom: 4 },
+  successDoneButton: { minHeight: 46, alignSelf: "stretch", alignItems: "center", justifyContent: "center" },
+  successDoneText: { color: palette.primary, fontSize: 14, lineHeight: 20, fontWeight: "800" },
   largePinMap: {
     flex: 1,
     minHeight: 300,

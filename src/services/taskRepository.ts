@@ -45,6 +45,7 @@ function withoutUndefined<T extends object>(value: T) {
 }
 
 export type TaskInput = {
+  draftId?: string;
   clientId: string;
   title: string;
   description: string;
@@ -202,6 +203,9 @@ export async function createTaskInFirestore(input: TaskInput) {
     createdAt: now,
     updatedAt: now
   });
+  if (input.draftId) {
+    batch.delete(doc(firestore, "taskDrafts", input.draftId));
+  }
   await batch.commit();
   return { id: taskRef.id, ...task } as Task;
 }

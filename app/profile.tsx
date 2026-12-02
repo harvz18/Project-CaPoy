@@ -440,7 +440,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: "#EDF1EF"
   },
-  screenTitle: { color: colors.text, fontSize: 20, lineHeight: 26, fontWeight: "700" },
+  screenTitle: { color: colors.primary, fontSize: 20, lineHeight: 26, fontWeight: "700" },
   headerActions: { flexDirection: "row", alignItems: "center", gap: 2 },
   iconButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
   content: { padding: spacing.lg, gap: 18 },

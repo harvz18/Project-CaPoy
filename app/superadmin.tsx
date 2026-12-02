@@ -234,7 +234,7 @@ const styles = StyleSheet.create({
   safeArea: { flex: 1, backgroundColor: colors.background },
   header: { padding: 20, flexDirection: "row", gap: 12, justifyContent: "space-between", alignItems: "center", backgroundColor: "#FFFFFF", borderBottomWidth: 1, borderBottomColor: colors.border },
   eyebrow: { color: colors.primary, fontSize: 11, fontWeight: "900", letterSpacing: 1.2 },
-  title: { color: colors.text, fontSize: 24, fontWeight: "900", marginTop: 3 },
+  title: { color: colors.primary, fontSize: 24, fontWeight: "900", marginTop: 3 },
   subtitle: { color: colors.muted, marginTop: 2 },
   headerActions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 8 },
   reviewLink: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.primary },
