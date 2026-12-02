@@ -704,43 +704,8 @@ function AnalyticsReportsPage() {
   return <div className="page-stack"><div className="page-heading"><div><h2>Reports</h2><p>Export only the displayed, authorized operational summary.</p></div><button className="button primary" onClick={exportReport} disabled={!report || loading}><FileDown size={16} /> Export CSV</button></div>{loading && !report ? <SkeletonCards /> : null}{error ? <ErrorState message={error} retry={reload} /> : null}{report ? <Panel title="Operational summary" description={`${report.range.label} · generated from trusted analytics.`}><Table headers={["Metric", "Value"]}><tr><td>Tasks posted</td><td>{report.activity.posted}</td></tr><tr><td>Tasks completed</td><td>{report.activity.completed}</td></tr><tr><td>Applications</td><td>{report.activity.applications}</td></tr><tr><td>Verified platform revenue</td><td>{php(report.revenue.netRetainedRevenueCentavos)}</td></tr><tr><td>Outstanding service fees</td><td>{php(report.revenue.outstandingFeeObligationsCentavos)}</td></tr></Table></Panel> : null}</div>;
 }
 
-/** Financial range controls intentionally live only here and on Dashboard.
- * The review queues below remain unfiltered so no pending evidence is hidden
- * from the Superadmin. */
 function FinancialPage({ notify }: { notify: (notice: Notice) => void }) {
-  const [preset, setPreset] = useState<RevenueAnalyticsRangePreset>("7d");
-  const { report, loading, error, reload } = useAnalytics(preset);
-  return <>
-    <div className="page-stack">
-      <div className="page-heading">
-        <div>
-          <h2>Financial performance</h2>
-          <p>{report ? `${report.range.label} · ` : ""}Verified TASKLINK service-fee revenue only. Worker wages and unverified receipts are excluded.</p>
-        </div>
-        <AnalyticsFilters preset={preset} setPreset={setPreset} reload={reload} loading={loading} />
-      </div>
-      {loading && !report ? <SkeletonCards /> : null}
-      {error && !report ? <ErrorState message={error} retry={reload} /> : null}
-      {report ? <>
-        {error ? <ErrorState message={error} retry={reload} /> : null}
-        <section className="metric-grid">
-          <Metric label="Net retained" value={php(report.revenue.netRetainedRevenueCentavos)} icon={<TrendingUp />} />
-          <Metric label="Gross verified" value={php(report.revenue.grossVerifiedCollectionsCentavos)} icon={<CheckCircle2 />} />
-          <Metric label="Awaiting review" value={php(report.revenue.submittedForReviewCentavos)} icon={<ClipboardCheck />} />
-          <Metric label="Outstanding obligations" value={php(report.revenue.outstandingFeeObligationsCentavos)} icon={<FileText />} />
-        </section>
-        <section className="dashboard-grid">
-          <Panel title="Verified revenue over time" description="Net retained service-fee revenue after recorded refunds or credits.">
-            <MiniBarChart values={report.daily.map((row) => ({ label: row.date.slice(5), value: row.netRetainedRevenueCentavos }))} formatValue={compactPhp} empty="No verified service-fee revenue in this period." />
-          </Panel>
-          <Panel title="Verified revenue by category" description="Only administrator-verified TASKLINK fees are included.">
-            <HorizontalBars values={report.revenue.byCategory.map((item) => ({ label: item.category, value: item.feeCentavos }))} empty="No verified service-fee revenue in this period." />
-          </Panel>
-        </section>
-      </> : null}
-    </div>
-    <FinancialReviewPage notify={notify} />
-  </>;
+  return <FinancialReviewPage notify={notify} />;
 }
 
 function FinancialReviewPage({ notify }: { notify: (notice: Notice) => void }) {
