@@ -3,7 +3,7 @@ import { BlurTargetView, BlurView } from "expo-blur";
 import { Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentRef } from "react";
-import { Animated, BackHandler, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, View } from "react-native";
+import { Animated, BackHandler, Easing, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, View } from "react-native";
 import { AppText as Text, AppTextInput as TextInput } from "../src/components/AppText";
 import { ConfirmActionOverlay } from "../src/components/ConfirmActionOverlay";
 import { usePrefersReducedMotion } from "../src/components/RouteTransition";
@@ -300,6 +300,7 @@ export default function PostTaskScreen() {
   }
 
   function openCapabilityPicker() {
+    Keyboard.dismiss();
     if (capabilityPickerOpen) {
       setCapabilityPickerOpen(false);
       return;
@@ -318,6 +319,7 @@ export default function PostTaskScreen() {
   }
 
   function toggleCapability(capability: string) {
+    Keyboard.dismiss();
     setCapabilityMessage("");
     setCapabilityDraft((current) => {
       if (current.includes(capability)) return current.filter((item) => item !== capability);
@@ -835,45 +837,14 @@ export default function PostTaskScreen() {
               <Text numberOfLines={1} style={styles.selectValue}>{requiredCapabilities.join(", ") || "Select capabilities"}</Text>
               <Feather accessibilityElementsHidden color={palette.primary} name="chevron-down" size={20} />
             </Pressable>
-            {capabilityPickerOpen ? <View style={styles.anchoredDropdown}>
-              <View style={styles.inlineMenuHeader}>
-                <View style={styles.flex}>
-                  <Text style={styles.inlineMenuTitle}>Select required capabilities</Text>
-                  <Text style={styles.capabilityCount}>{capabilityDraft.length}/3 selected</Text>
-                </View>
-                <Pressable accessibilityLabel="Close required capabilities" accessibilityRole="button" onPress={() => setCapabilityPickerOpen(false)} style={styles.pickerCloseButton}>
-                  <Text style={styles.pickerCloseText}>Close</Text>
-                </Pressable>
-              </View>
-              <ScrollView nestedScrollEnabled style={styles.inlineCapabilityList} contentContainerStyle={styles.capabilityList} showsVerticalScrollIndicator>
-                {workerCapabilities.map((capability) => {
-                  const selected = capabilityDraft.includes(capability);
-                  return (
-                    <Pressable
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: selected }}
-                      key={capability}
-                      onPress={() => toggleCapability(capability)}
-                      style={[styles.capabilityOption, selected && styles.capabilityOptionSelected]}
-                    >
-                      <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
-                        {selected ? <Feather accessibilityElementsHidden color={palette.white} name="check" size={16} /> : null}
-                      </View>
-                      <Text style={[styles.capabilityOptionText, selected && styles.capabilityOptionTextSelected]}>{capability}</Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
-              {capabilityMessage ? <Text accessibilityRole="alert" style={styles.capabilityValidation}>{capabilityMessage}</Text> : null}
-              <View style={styles.capabilityActions}>
-                <Pressable accessibilityRole="button" onPress={() => setCapabilityPickerOpen(false)} style={styles.capabilityCancelButton}>
-                  <Text style={styles.capabilityCancelText}>Cancel</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" onPress={saveCapabilities} style={styles.capabilitySaveButton}>
-                  <Text style={styles.capabilitySaveText}>Save</Text>
-                </Pressable>
-              </View>
-            </View> : null}
+            {capabilityPickerOpen ? <CapabilityPickerModal
+              capabilities={workerCapabilities}
+              message={capabilityMessage}
+              onClose={() => setCapabilityPickerOpen(false)}
+              onSave={saveCapabilities}
+              onToggle={toggleCapability}
+              selectedCapabilities={capabilityDraft}
+            /> : null}
             <Text style={styles.helperText}>{requiredCapabilities.length}/3 selected. Taskers must have every selected capability.</Text>
             {formErrors.capabilities ? <Text accessibilityRole="alert" style={styles.fieldError}>{formErrors.capabilities}</Text> : null}
           </Field>
@@ -1226,6 +1197,76 @@ function InlineDropdown({
         })}
       </ScrollView>
     </View>
+  );
+}
+
+function CapabilityPickerModal({
+  capabilities,
+  message,
+  onClose,
+  onSave,
+  onToggle,
+  selectedCapabilities
+}: {
+  capabilities: readonly string[];
+  message: string;
+  onClose: () => void;
+  onSave: () => void;
+  onToggle: (capability: string) => void;
+  selectedCapabilities: string[];
+}) {
+  return (
+    <Modal animationType="fade" onRequestClose={onClose} transparent visible>
+      <View accessibilityViewIsModal style={styles.capabilityModalBackdrop}>
+        <Pressable accessibilityLabel="Close required capabilities" accessibilityRole="button" onPress={onClose} style={StyleSheet.absoluteFill} />
+        <View style={styles.capabilityModalCard}>
+          <View style={styles.inlineMenuHeader}>
+            <View style={styles.flex}>
+              <Text style={styles.inlineMenuTitle}>Select required capabilities</Text>
+              <Text style={styles.capabilityCount}>{selectedCapabilities.length}/3 selected</Text>
+            </View>
+            <Pressable accessibilityLabel="Close required capabilities" accessibilityRole="button" onPress={onClose} style={styles.pickerCloseButton}>
+              <Text style={styles.pickerCloseText}>Close</Text>
+            </Pressable>
+          </View>
+          <ScrollView
+            contentContainerStyle={styles.capabilityList}
+            keyboardDismissMode="none"
+            keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
+            showsVerticalScrollIndicator
+            style={styles.capabilityModalList}
+          >
+            {capabilities.map((capability) => {
+              const selected = selectedCapabilities.includes(capability);
+              return (
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: selected }}
+                  key={capability}
+                  onPress={() => onToggle(capability)}
+                  style={[styles.capabilityOption, selected && styles.capabilityOptionSelected]}
+                >
+                  <View style={[styles.checkbox, selected && styles.checkboxSelected]}>
+                    {selected ? <Feather accessibilityElementsHidden color={palette.white} name="check" size={16} /> : null}
+                  </View>
+                  <Text style={[styles.capabilityOptionText, selected && styles.capabilityOptionTextSelected]}>{capability}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          {message ? <Text accessibilityRole="alert" style={styles.capabilityValidation}>{message}</Text> : null}
+          <View style={styles.capabilityActions}>
+            <Pressable accessibilityRole="button" onPress={onClose} style={styles.capabilityCancelButton}>
+              <Text style={styles.capabilityCancelText}>Cancel</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={onSave} style={styles.capabilitySaveButton}>
+              <Text style={styles.capabilitySaveText}>Save</Text>
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -1732,6 +1773,9 @@ const styles = StyleSheet.create({
   pickerCloseText: { color: palette.primary, fontSize: 13, fontWeight: "900" },
   capabilityCount: { color: palette.muted, fontSize: 12, lineHeight: 16, fontWeight: "800", marginTop: 2 },
   inlineCapabilityList: { maxHeight: 230 },
+  capabilityModalBackdrop: { flex: 1, padding: 24, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(15,23,42,0.38)" },
+  capabilityModalCard: { width: "100%", maxWidth: 460, maxHeight: "82%", padding: 16, borderRadius: 16, borderWidth: 1, borderColor: palette.outlineVariant, backgroundColor: palette.surface, gap: 10, elevation: 28, shadowColor: "#000000", shadowOpacity: 0.22, shadowRadius: 18, shadowOffset: { width: 0, height: 8 } },
+  capabilityModalList: { flexGrow: 0, maxHeight: 350 },
   capabilityList: { gap: 6, paddingHorizontal: 4, paddingVertical: 4 },
   capabilityOption: { minHeight: 48, borderRadius: 8, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderColor: palette.outlineVariant, backgroundColor: palette.surfaceLow },
   capabilityOptionSelected: { borderColor: palette.primary, backgroundColor: "#E5F1EE" },
