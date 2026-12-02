@@ -7,6 +7,7 @@ import { AppText as Text, AppTextInput as TextInput } from "../../src/components
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import LocationMap from "../../src/components/LocationMap";
 import { StatusBadge } from "../../src/components/StatusBadge";
+import { PaymentPolicyLink } from "../../src/components/PaymentPolicyModal";
 import { useApp } from "../../src/context/AppContext";
 import { formatPaymentMethod, formatRequiredCapabilities, formatTaskDuration, formatTaskPrice, formatTaskSchedule } from "../../src/domain/taskMarketplace";
 import { useForegroundLocationWatch } from "../../src/hooks/useForegroundLocationWatch";
@@ -687,6 +688,7 @@ export default function TaskStatusScreen() {
                 <Text style={styles.paymentBadge}>{task.paymentStatus ?? "Pending"}</Text>
               </View>
               <Text style={styles.geoText}>Method: {formatPaymentMethod(task.paymentMethod)}</Text>
+              <PaymentPolicyLink />
               {task.paymentMethod === "GCash link" ? (
                 <>
                   <Text style={styles.geoHint}>TaskLink does not process GCash payments. The employer pays the worker directly, then both participants confirm manually.</Text>

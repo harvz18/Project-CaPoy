@@ -3,6 +3,7 @@ import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText as Text } from "../src/components/AppText";
+import { PaymentPolicyModal } from "../src/components/PaymentPolicyModal";
 import {
   AuthErrorMessage,
   AuthField,
@@ -31,6 +32,7 @@ export default function LoginScreen() {
   const [passwordError, setPasswordError] = useState("");
   const [submitError, setSubmitError] = useState("");
   const [sendingCode, setSendingCode] = useState(false);
+  const [paymentPolicyOpen, setPaymentPolicyOpen] = useState(false);
 
   function updateMobile(value: string) {
     setMobileDigits(sanitizePhilippineMobileInput(value));
@@ -129,7 +131,7 @@ export default function LoginScreen() {
                 </Pressable>
               </View>
               <View style={styles.legalRow}>
-                <LegalLink label="Terms" onPress={() => router.push("/help" as Href)} />
+                <LegalLink label="Terms" onPress={() => setPaymentPolicyOpen(true)} />
                 <Text style={styles.footerDot}>·</Text>
                 <LegalLink label="Privacy" onPress={() => router.push("/help" as Href)} />
                 <Text style={styles.footerDot}>·</Text>
@@ -139,6 +141,7 @@ export default function LoginScreen() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      <PaymentPolicyModal visible={paymentPolicyOpen} onClose={() => setPaymentPolicyOpen(false)} />
     </SafeAreaView>
   );
 }

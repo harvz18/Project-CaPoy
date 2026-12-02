@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppText as Text } from "../../src/components/AppText";
+import { PaymentPolicyLink } from "../../src/components/PaymentPolicyModal";
 import { useApp } from "../../src/context/AppContext";
 import { pickAndUploadPlatformFeeProof } from "../../src/services/fileUploadService";
 import { subscribeToPlatformFee } from "../../src/services/platformRevenueService";
@@ -112,6 +113,7 @@ export default function PlatformFeeScreen() {
             <Row label={`TASKLINK service fee (${(fee.rateBasisPoints / 100).toFixed(2)}%)`} value={`₱${fee.feeAmount}`} />
             <Row label="Total employer obligation" value={`₱${fee.totalEmployerObligation}`} strong />
             <Text style={styles.note}>The worker receives the full agreed wage separately. This payment is only TASKLINK's platform service fee.</Text>
+            <PaymentPolicyLink label="View TASKLINK service-fee terms" />
 
             <View style={styles.destinationCard}>
               <Text style={styles.destinationLabel}>Send exactly ₱{fee.feeAmount} to TASKLINK</Text>

@@ -2,6 +2,7 @@ import * as Clipboard from "expo-clipboard";
 import { useEffect, useState } from "react";
 import { Alert, Image, Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { AppText as Text } from "./AppText";
+import { PaymentPolicyLink } from "./PaymentPolicyModal";
 import { pickAndUploadPlatformFeeProof } from "../services/fileUploadService";
 import { subscribeToPlatformFee } from "../services/platformRevenueService";
 import { acceptTaskerApplication, submitTasklinkFeeAndAcceptWorker } from "../services/taskAcceptanceService";
@@ -150,6 +151,7 @@ export function PlatformFeeAcceptanceModal({ visible, taskId, workerId, workerNa
                 <View style={styles.payable}><Text style={styles.payableLabel}>Amount payable to TASKLINK</Text><Text style={styles.payableValue}>₱{fee.feeAmount}</Text></View>
               </View>
               <Text style={styles.note}>The worker receives their full agreed wage separately. This payment is only TASKLINK's service fee.</Text>
+              <PaymentPolicyLink label="View TASKLINK service-fee terms" />
 
               {destinationUnavailable ? <Text accessibilityRole="alert" style={styles.error}>TASKLINK's authorized GCash destination is unavailable. Payment submission is disabled; contact support before transferring money.</Text> : <View style={styles.destination}>
                 <Text style={styles.destinationLabel}>Send exactly ₱{fee.feeAmount} to TASKLINK</Text>
