@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, Fragment, ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -16,6 +16,7 @@ import {
   BarChart3,
   CheckCircle2,
   CircleHelp,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardCheck,
@@ -28,6 +29,7 @@ import {
   LoaderCircle,
   LogOut,
   Menu,
+  MoreHorizontal,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -1531,6 +1533,7 @@ function VerificationPage({ notify }: { notify: (notice: Notice) => void }) {
   const [requests, setRequests] = useState<VerificationRequest[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [expandedRequestId, setExpandedRequestId] = useState<string | null>(null);
   const [modal, setModal] = useState<
     | {
         kind: "verification";
@@ -1559,6 +1562,7 @@ function VerificationPage({ notify }: { notify: (notice: Notice) => void }) {
     try {
       const nextRequests = await loadPendingVerifications();
       setRequests(nextRequests);
+      setExpandedRequestId((current) => current && !nextRequests.some((item) => item.id === current) ? null : current);
       setError("");
     } catch (failure) {
       setError(errorText(failure));
@@ -1600,23 +1604,26 @@ function VerificationPage({ notify }: { notify: (notice: Notice) => void }) {
           <Table
             className="review-table identity-review-table"
             headers={[
-              "Account & progress",
-              "Valid ID",
-              "Selfie with ID",
-              "Medical certificate",
-              "Police clearance",
-              "Decision",
+              "Account",
+              "Verification progress",
+              "Documents",
+              "Eligibility",
+              "Action",
             ]}
           >
           {requestPage.items.map((item) => {
-            return <tr key={item.id}>
-              <td><VerificationAccountCell item={item} profile={profiles[item.userId]} /></td>
-              <td><IdentityCredentialCell item={item} kind="valid-id" label={item.validIdType || "Valid ID"} path={item.validIdPath} onView={setDocument} onReview={(documentKind, decision) => setModal({ kind: "verification-document", item, documentKind, decision })} /></td>
-              <td><IdentityCredentialCell item={item} kind="selfie-with-id" label="Selfie with ID" path={item.selfieWithIdPath} onView={setDocument} onReview={(documentKind, decision) => setModal({ kind: "verification-document", item, documentKind, decision })} /></td>
-              <td><IdentityCredentialCell item={item} kind="medical-certificate" label="Medical certificate" path={item.medicalCertificatePath} onView={setDocument} onReview={(documentKind, decision) => setModal({ kind: "verification-document", item, documentKind, decision })} /></td>
-              <td><IdentityCredentialCell item={item} kind="police-clearance" label="Police clearance" path={item.policeClearancePath} onView={setDocument} onReview={(documentKind, decision) => setModal({ kind: "verification-document", item, documentKind, decision })} /></td>
-              <td><VerificationDecisionCell item={item} onVerifyAll={() => setModal({ kind: "verification", item, decision: "Verified" })} /></td>
-            </tr>;
+            const expanded = expandedRequestId === item.id;
+            const toggle = () => setExpandedRequestId((current) => current === item.id ? null : item.id);
+            return <Fragment key={item.id}>
+              <tr className={`identity-summary-row${expanded ? " expanded" : ""}`} onClick={toggle}>
+                <td><VerificationAccountCell item={item} profile={profiles[item.userId]} /></td>
+                <td><VerificationProgressCell item={item} profile={profiles[item.userId]} /></td>
+                <td><VerificationDocumentSummary item={item} /></td>
+                <td><VerificationEligibilityCell profile={profiles[item.userId]} /></td>
+                <td><button className="identity-review-toggle" type="button" aria-expanded={expanded} onClick={(event) => { event.stopPropagation(); toggle(); }}>{expanded ? "Collapse" : "Review"}{expanded ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button></td>
+              </tr>
+              {expanded ? <tr className="identity-expanded-row"><td colSpan={5}><VerificationExpandedReview item={item} onView={setDocument} onReview={(documentKind, decision) => setModal({ kind: "verification-document", item, documentKind, decision })} onVerifyAll={() => setModal({ kind: "verification", item, decision: "Verified" })} /></td></tr> : null}
+            </Fragment>;
           })}
           </Table>
           {loading ? <TableLoading /> : null}
@@ -1627,8 +1634,8 @@ function VerificationPage({ notify }: { notify: (notice: Notice) => void }) {
             <Pager
               loading={loading}
               hasMore={requestPage.hasMore}
-              next={requestPage.next}
-              previous={requestPage.previous}
+              next={() => { setExpandedRequestId(null); requestPage.next(); }}
+              previous={() => { setExpandedRequestId(null); requestPage.previous(); }}
               canGoBack={requestPage.canGoBack}
               pageNumber={requestPage.pageNumber}
             />
@@ -1653,87 +1660,125 @@ function VerificationPage({ notify }: { notify: (notice: Notice) => void }) {
   );
 }
 
-function VerificationDocumentDecisions({
+type IdentityReviewDocument = {
+  kind: VerificationDocumentKind;
+  title: string;
+  detail?: string;
+  path?: string;
+};
+
+function identityReviewDocuments(item: VerificationRequest): IdentityReviewDocument[] {
+  return [
+    { kind: "valid-id", title: "Valid ID", detail: item.validIdType, path: item.validIdPath },
+    { kind: "selfie-with-id", title: "Selfie with ID", path: item.selfieWithIdPath },
+    { kind: "medical-certificate", title: "Medical certificate", path: item.medicalCertificatePath },
+    { kind: "police-clearance", title: "Police clearance", path: item.policeClearancePath },
+  ];
+}
+
+function identityDocumentStatus(item: VerificationRequest, document: IdentityReviewDocument) {
+  return document.path ? item.documentReviews?.[document.kind]?.status || "Pending" : "Not Submitted";
+}
+
+function VerificationExpandedReview({
   item,
+  onView,
   onReview,
   onVerifyAll,
 }: {
   item: VerificationRequest;
+  onView: (document: { path: string; label: string }) => void;
   onReview: (kind: VerificationDocumentKind, decision: "Verified" | "Rejected" | "Needs Resubmission") => void;
   onVerifyAll: () => void;
 }) {
-  const documents: Array<{ kind: VerificationDocumentKind; label: string; path?: string }> = [
-    { kind: "valid-id", label: "Valid ID", path: item.validIdPath },
-    { kind: "selfie-with-id", label: "Selfie with ID", path: item.selfieWithIdPath },
-    { kind: "medical-certificate", label: "Medical certificate", path: item.medicalCertificatePath },
-    { kind: "police-clearance", label: "Police clearance", path: item.policeClearancePath },
-  ];
+  const documents = identityReviewDocuments(item);
+  const statuses = documents.map((document) => identityDocumentStatus(item, document));
+  const submitted = documents.filter((document) => Boolean(document.path)).length;
   const canVerifyAll = documents.every(({ kind, path }) => Boolean(path) && !["Rejected", "Needs Resubmission"].includes(item.documentReviews?.[kind]?.status || "Pending"));
   const hasUndecidedDocument = documents.some(({ kind, path }) => Boolean(path) && (item.documentReviews?.[kind]?.status || "Pending") === "Pending");
-  return <div className="document-decisions">
-    {hasUndecidedDocument ? <button className="text-button success-text verify-all" disabled={!canVerifyAll} onClick={onVerifyAll}>Verify all eligible</button> : null}
-    {documents.map(({ kind, label, path }) => {
-      const status = item.documentReviews?.[kind]?.status || "Pending";
-      const hasDecision = status !== "Pending";
-      return <div className="document-decision" key={kind}>
-        <small><strong>{label}</strong> - {status}</small>
-        {!hasDecision ? <div className="row-actions">
-          <button className="text-button success-text" disabled={!path} onClick={() => onReview(kind, "Verified")}>Verify</button>
-          <button className="text-button" disabled={!path} onClick={() => onReview(kind, "Needs Resubmission")}>Request update</button>
-          <button className="text-button danger-text" disabled={!path} onClick={() => onReview(kind, "Rejected")}>Reject</button>
-        </div> : null}
-      </div>;
-    })}
-  </div>;
+  const summary = [
+    `${statuses.filter((status) => status === "Verified").length} verified`,
+    `${statuses.filter((status) => status === "Pending").length} pending`,
+    `${statuses.filter((status) => status === "Needs Resubmission").length} update requested`,
+    `${statuses.filter((status) => status === "Rejected").length} rejected`,
+    `${statuses.filter((status) => status === "Not Submitted").length} not submitted`,
+  ].filter((entry) => !entry.startsWith("0 ")).join(" · ");
+  return <section className="identity-expanded-section">
+    <header className="identity-expanded-head"><div><h4>Uploaded credentials</h4><p>Review each submitted credential individually.</p></div><strong>{submitted} of {documents.length} submitted</strong></header>
+    <div className="credential-review-grid">
+      {documents.map((document) => <IdentityCredentialCard key={document.kind} item={item} document={document} onView={onView} onReview={onReview} />)}
+    </div>
+    <footer className="identity-expanded-footer"><small>{summary}</small>{hasUndecidedDocument ? <button className="text-button success-text verify-all" disabled={!canVerifyAll} onClick={onVerifyAll}>Verify all eligible</button> : null}</footer>
+  </section>;
 }
 
 function VerificationAccountCell({ item, profile }: { item: VerificationRequest; profile: Profile | undefined }) {
-  const progress = Math.max(0, Math.min(100, profile?.verificationProgress ?? 0));
   return <div className="identity-account-cell">
     <strong>{profile?.fullName || "Account unavailable"}</strong>
-    <small>{profile?.role || "Account"} - submitted {date(item.submittedAt)}</small>
-    <div className="verification-progress" aria-label={`${progress}% verification progress`}><span style={{ width: `${progress}%` }} /></div>
-    <small><b>{progress}%</b> - {profile?.verificationProgressLevel || "Incomplete"}</small>
-    <span className="credential-status">{item.status || "Pending Verification"}</span>
+    <small>{roleLabel(profile?.role)} · submitted {date(item.submittedAt)}</small>
   </div>;
 }
 
-function IdentityCredentialCell({ item, kind, label, path, onView, onReview }: {
+function VerificationProgressCell({ item, profile }: { item: VerificationRequest; profile: Profile | undefined }) {
+  const progress = Math.max(0, Math.min(100, profile?.verificationProgress ?? 0));
+  return <div className="identity-progress-cell">
+    <strong>{progress}%</strong>
+    <div className="verification-progress" aria-label={`${progress}% verification progress`}><span style={{ width: `${progress}%` }} /></div>
+    <small>{profile?.verificationProgressLevel || item.status || "Incomplete"}</small>
+  </div>;
+}
+
+function VerificationDocumentSummary({ item }: { item: VerificationRequest }) {
+  const documents = identityReviewDocuments(item);
+  const statuses = documents.map((document) => identityDocumentStatus(item, document));
+  const submitted = documents.filter((document) => Boolean(document.path)).length;
+  const reviewed = statuses.filter((status) => status === "Verified").length;
+  const pending = statuses.filter((status) => status === "Pending").length;
+  return <div className="identity-document-summary"><strong>{submitted}/{documents.length} submitted</strong><small>{reviewed} verified · {pending} pending</small></div>;
+}
+
+function VerificationEligibilityCell({ profile }: { profile: Profile | undefined }) {
+  const progress = Math.max(0, Math.min(100, profile?.verificationProgress ?? 0));
+  const restricted = profile?.accountStatus && !["active", "pending_verification"].includes(profile.accountStatus);
+  const label = restricted ? "Restricted" : progress === 100 ? "Fully verified" : progress >= 50 ? "Eligible" : "Not yet eligible";
+  return <span className={`identity-eligibility ${label === "Not yet eligible" || label === "Restricted" ? "is-ineligible" : ""}`}>{label}</span>;
+}
+
+function IdentityCredentialCard({ item, document, onView, onReview }: {
   item: VerificationRequest;
-  kind: VerificationDocumentKind;
-  label: string;
-  path?: string;
+  document: IdentityReviewDocument;
   onView: (document: { path: string; label: string }) => void;
   onReview: (kind: VerificationDocumentKind, decision: "Verified" | "Rejected" | "Needs Resubmission") => void;
 }) {
-  const status = item.documentReviews?.[kind]?.status || "Pending";
-  const hasDecision = status !== "Pending";
-  if (!path) return <div className="identity-credential-cell"><span className="missing-file">Not submitted</span></div>;
-  return <div className="identity-credential-cell">
-    <strong>{label}</strong>
-    <span className="credential-status">{status}</span>
-    <button className="text-button" onClick={() => onView({ path, label })}>View document</button>
-    {!hasDecision ? <><button className="text-button request-update" onClick={() => onReview(kind, "Needs Resubmission")}>Request update</button>
-      <div className="credential-actions">
-        <button className="text-button success-text" onClick={() => onReview(kind, "Verified")}>Verify</button>
-        <button className="text-button danger-text" onClick={() => onReview(kind, "Rejected")}>Reject</button>
-      </div></> : null}
-  </div>;
+  const status = identityDocumentStatus(item, document);
+  const reason = item.documentReviews?.[document.kind]?.reason || (status !== "Pending" ? item.reviewReason : "");
+  return <article className={`identity-credential-card${document.path ? "" : " is-missing"}`}>
+    <header><FileText size={17} /><div><strong>{document.title}</strong>{document.detail ? <small>{document.detail}</small> : null}</div></header>
+    <span className={`credential-status credential-status-${status.toLowerCase().replaceAll(" ", "-")}`}>{status === "Pending" ? "Pending review" : status}</span>
+    {reason ? <p className="credential-review-reason">{reason}</p> : null}
+    {document.path ? <div className="credential-card-actions"><button className="text-button" type="button" onClick={() => onView({ path: document.path!, label: document.detail || document.title })}>View document</button>{status === "Pending" ? <><button className="text-button success-text" type="button" onClick={() => onReview(document.kind, "Verified")}>Verify</button><CredentialOverflowMenu onReview={(decision) => onReview(document.kind, decision)} /></> : null}</div> : null}
+  </article>;
 }
 
-function VerificationDecisionCell({ item, onVerifyAll }: { item: VerificationRequest; onVerifyAll: () => void }) {
-  const documents: Array<{ kind: VerificationDocumentKind; path?: string }> = [
-    { kind: "valid-id", path: item.validIdPath }, { kind: "selfie-with-id", path: item.selfieWithIdPath },
-    { kind: "medical-certificate", path: item.medicalCertificatePath }, { kind: "police-clearance", path: item.policeClearancePath }
-  ];
-  const submitted = documents.filter(({ path }) => Boolean(path)).length;
-  const verified = documents.filter(({ kind }) => item.documentReviews?.[kind]?.status === "Verified").length;
-  const canVerifyAll = documents.every(({ kind, path }) => Boolean(path) && !["Rejected", "Needs Resubmission"].includes(item.documentReviews?.[kind]?.status || "Pending"));
-  const hasUndecidedDocument = documents.some(({ kind, path }) => Boolean(path) && (item.documentReviews?.[kind]?.status || "Pending") === "Pending");
-  return <div className="identity-decision-cell">
-    <small>{submitted}/4 submitted - {verified}/4 verified</small>
-    {hasUndecidedDocument ? <button className="text-button success-text verify-all" disabled={!canVerifyAll} onClick={onVerifyAll}>Verify all eligible</button> : null}
-  </div>;
+function CredentialOverflowMenu({ onReview }: { onReview: (decision: "Rejected" | "Needs Resubmission") => void }) {
+  const [open, setOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutsidePress = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("pointerdown", closeOnOutsidePress);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("pointerdown", closeOnOutsidePress);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [open]);
+  return <div className="credential-overflow" ref={menuRef}><button className="icon-button credential-overflow-trigger" type="button" aria-label="More credential actions" aria-expanded={open} onClick={() => setOpen((current) => !current)}><MoreHorizontal size={16} /></button>{open ? <div className="credential-overflow-menu" role="menu"><button type="button" role="menuitem" onClick={() => { setOpen(false); onReview("Needs Resubmission"); }}>Request update</button><button className="danger-text" type="button" role="menuitem" onClick={() => { setOpen(false); onReview("Rejected"); }}>Reject</button></div> : null}</div>;
 }
 
 function HelpPage() {
