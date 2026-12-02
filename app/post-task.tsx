@@ -1061,7 +1061,7 @@ export default function PostTaskScreen() {
           /> : null}
         </View>
 
-        {currentStep < 3 ? <View style={styles.tipCard}>
+        {currentStep < 3 && !categoryOpen && !capabilityPickerOpen && !durationOpen ? <View style={styles.tipCard}>
           <Feather accessibilityElementsHidden color={palette.secondary} name="info" size={19} />
           <View style={styles.flex}>
             <Text style={styles.tipTitle}>Reliability Tip</Text>
