@@ -44,6 +44,21 @@ export function isPhilippineMobileNumber(value: string) {
   return Boolean(normalizePhilippineMobileNumber(value));
 }
 
+/** Keeps only the ten local digits shown after the fixed +63 field prefix. */
+export function sanitizePhilippineMobileInput(value: string) {
+  let digits = value.replace(/\D/g, "");
+  if (digits.startsWith("63")) digits = digits.slice(2);
+  if (digits.startsWith("0")) digits = digits.slice(1);
+  return digits.slice(0, 10);
+}
+
+export function maskPhilippineMobileNumber(value: string) {
+  const normalized = normalizePhilippineMobileNumber(value);
+  if (!normalized) return value;
+  const local = normalized.slice(3);
+  return `+63 ${local.slice(0, 2)}• ••• ${local.slice(-4)}`;
+}
+
 export function phoneVerificationErrorMessage(error: unknown) {
   const code = typeof error === "object" && error && "code" in error
     ? String(error.code)

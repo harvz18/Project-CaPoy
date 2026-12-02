@@ -19,6 +19,7 @@ import { configureNotificationChannel } from "../src/services/pushNotificationSe
 import { markNotificationOpened } from "../src/services/notificationService";
 import { AppText as Text } from "../src/components/AppText";
 import { AnimatedBottomNav, BottomNavKey } from "../src/components/AnimatedBottomNav";
+import { RegistrationProvider } from "../src/context/RegistrationContext";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -51,8 +52,10 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AppErrorBoundary>
         <AppProvider>
-          <StatusBar style="dark" />
-          <ProtectedNavigator />
+          <RegistrationProvider>
+            <StatusBar style="dark" />
+            <ProtectedNavigator />
+          </RegistrationProvider>
         </AppProvider>
       </AppErrorBoundary>
     </SafeAreaProvider>
@@ -67,7 +70,7 @@ function ProtectedNavigator() {
   const route = segments[0] as string | undefined;
   const isChatThread = route === "chat" && segments.length > 1;
   const activeBottomTab = isChatThread ? undefined : getActiveBottomTab(route);
-  const authRoutes = ["index", "login", "register"];
+  const authRoutes = ["index", "login", "login-otp", "register", "register-phone", "register-address", "register-security"];
   const publicRoutes = [...authRoutes, "help", "recover-account"];
   const clientOnlyRoutes = ["client-dashboard", "client-tasks", "post-task"];
   const workerOnlyRoutes = ["worker-dashboard", "jobs"];
@@ -206,7 +209,11 @@ function ProtectedNavigator() {
       >
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ title: "Login" }} />
+        <Stack.Screen name="login-otp" options={{ title: "Verify your number" }} />
         <Stack.Screen name="register" options={{ title: "Registration" }} />
+        <Stack.Screen name="register-phone" options={{ title: "Verify your number" }} />
+        <Stack.Screen name="register-address" options={{ title: "Registration address" }} />
+        <Stack.Screen name="register-security" options={{ title: "Registration security" }} />
         <Stack.Screen name="verify-email" options={{ title: "Email verification" }} />
         <Stack.Screen name="recover-account" options={{ title: "Recover account" }} />
         <Stack.Screen name="help" options={{ title: "TaskLink Beta Information" }} />
