@@ -728,7 +728,6 @@ function RevenuePage() {
     {loading && !analytics ? <SkeletonCards /> : null}
     {error && !analytics ? <ErrorState message={error} retry={() => void load()} /> : null}
     {analytics ? <>
-      <p className="subtle">{analytics.range.label} - Asia/Manila - generated {date(analytics.generatedAt)}</p>
       <section className="metric-grid">
         <Metric label="Net retained" value={php(analytics.revenue.netRetainedRevenueCentavos)} icon={<CheckCircle2 />} />
         <Metric label="Gross verified" value={php(analytics.revenue.grossVerifiedCollectionsCentavos)} icon={<CheckCircle2 />} />
@@ -907,7 +906,7 @@ function OperationsDashboard({ scope }: { scope: Scope }) {
   return <div className="page-stack">
     <div className="page-heading"><div><h2>Operations overview</h2><p>Trusted live metrics - {report.range.label} - Asia/Manila</p></div><AnalyticsFilters preset={preset} setPreset={setPreset} reload={reload} loading={loading} /></div>
     {error ? <ErrorState message={error} retry={reload} /> : null}
-    <section className="metric-grid">
+    <section className="metric-grid metric-grid-five">
       <Metric label="Active tasks" value={active} icon={<ListChecks />} onClick={scope === "superadmin" ? () => navigate("/superadmin/tasks") : undefined} />
       <Metric label="Completed tasks" value={report.activity.completed} icon={<CheckCircle2 />} />
       <Metric label="Pending verifications" value={report.verification.pending} icon={<ClipboardCheck />} onClick={scope === "superadmin" ? () => navigate("/superadmin/verifications") : undefined} />
