@@ -4,6 +4,7 @@
     "slug": "tasklink",
     "version": "1.0.0",
     "orientation": "portrait",
+    "icon": "./assets/app-icon.png",
     "scheme": "tasklink",
     "userInterfaceStyle": "light",
     "platforms": [
@@ -17,6 +18,10 @@
     "android": {
       "package": "com.tasklink.app",
       "googleServicesFile": "./google-services.json",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/app-icon.png",
+        "backgroundColor": "#FFFFFF"
+      },
       "permissions": [
         "CAMERA",
         "POST_NOTIFICATIONS",
