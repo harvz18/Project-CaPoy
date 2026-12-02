@@ -1,4 +1,5 @@
 import Feather from "@expo/vector-icons/Feather";
+import FontAwesome from "@expo/vector-icons/FontAwesome";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -108,17 +109,13 @@ export default function RatingScreen() {
                     accessibilityState={{ selected }}
                     key={value}
                     onPress={() => setScore(value)}
-                    style={({ pressed }) => [
-                      styles.scoreButton,
-                      selected && styles.scoreButtonSelected,
-                      pressed && styles.pressed
-                    ]}
+                    style={({ pressed }) => [styles.scoreButton, pressed && styles.pressed]}
                   >
-                    <Feather
+                    <FontAwesome
                       accessibilityElementsHidden
-                      color={value <= score ? palette.secondary : palette.outline}
-                      name="star"
-                      size={25}
+                      color={value <= score ? palette.secondaryContainer : palette.outlineVariant}
+                      name={value <= score ? "star" : "star-o"}
+                      size={30}
                     />
                   </Pressable>
                 );
@@ -285,18 +282,14 @@ const styles = StyleSheet.create({
   section: { gap: 10 },
   sectionTitle: { color: palette.textStrong, fontSize: 16, lineHeight: 24, fontWeight: "900" },
   sectionHint: { color: palette.muted, fontSize: 12, lineHeight: 16 },
-  scoreRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
+  scoreRow: { flexDirection: "row", alignSelf: "flex-start", gap: 4 },
   scoreButton: {
-    width: 52,
+    width: 48,
     minHeight: 52,
-    borderRadius: 26,
+    borderRadius: 8,
     alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: palette.outlineVariant,
-    backgroundColor: palette.surfaceLow
+    justifyContent: "center"
   },
-  scoreButtonSelected: { borderColor: palette.secondary, backgroundColor: "#FFF4DB" },
   textArea: {
     minHeight: 116,
     borderRadius: 8,
