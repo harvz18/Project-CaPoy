@@ -1,0 +1,275 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>TASKLINK — Address</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#115E59',
+        'on-primary': '#FFFFFF',
+        'bright-teal': '#0F766E',
+        'cyan-highlight': '#0F766E',
+        'surface': '#F8FAFC',
+        'surface-secondary': '#F1F5F9',
+        'surface-elevated': '#FFFFFF',
+        'surface-input': '#F1F5F9',
+        'on-surface': '#0F172A',
+        'on-surface-muted': '#475569',
+        'outline': '#CBD5E1',
+        'success': '#059669',
+        'warning': '#D97706',
+        'error': '#DC2626',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '14px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['26px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '240ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary/20">
+  <main class="relative min-h-[884px] w-full max-w-[430px] mx-auto bg-surface overflow-hidden flex flex-col justify-between px-page-margin pt-10 pb-8" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Subtle Top Corner Ribbon Accent -->
+    <div class="pointer-events-none absolute top-0 left-0 right-0 h-36 overflow-hidden" aria-hidden="true">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrD9qFggHICZikk88Dw23lCHnOalZTC8GxS-37m1sy2khQEIXhBUQW2__BNl1In9XA_jbQl5JAysegDTn__t19Leso3K90ASJMTrOXbEeDm6fWwI5_hwKz6FEEzHAj3d7bck2h6XiIScnqVjwYa0n7kuXKgVJCR6c6pQ_7v1BPb3ZPKE2ihoSFaKqaTozesDw9nElIzavKKO3TNoUJpf0OEHRTttO12lLaih6RSYhB_Kn4bRfzmWaeAx5ZNsdibRs9A96B4" alt class="w-full h-full object-cover object-top opacity-85">
+      <div class="absolute inset-0 bg-gradient-to-b from-surface/10 via-surface/55 to-surface"></div>
+    </div>
+
+    <div class="relative z-10 flex flex-col gap-5">
+      <!-- Header & Step 2 Progress -->
+      <header class="flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <!-- COMPONENT: button-icon -->
+          <a href="../04-signup-account/SignUpAccount.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Go back" class="w-12 h-12 rounded-md bg-surface-elevated/80 backdrop-blur-md border border-outline/60 text-on-surface hover:border-bright-teal/50 hover:text-cyan-highlight active:scale-95 transition-all duration-state-change ease-state-change flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+          </a>
+
+          <div class="flex items-center gap-2 bg-surface-elevated/90 backdrop-blur-md border border-outline/60 px-3 py-1 rounded-full">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Step 2 of 3</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">· Address</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2" role="progressbar" aria-valuenow="2" aria-valuemin="1" aria-valuemax="3" aria-label="Registration step 2 of 3">
+          <div class="h-1 rounded-full bg-primary"></div>
+          <div class="h-1 rounded-full bg-bright-teal"></div>
+          <div class="h-1 rounded-full bg-outline/50"></div>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">
+            Where are you located?
+          </h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">
+            Enter your residential address.
+          </p>
+        </div>
+      </header>
+
+      <!-- Address Form Groups -->
+      <form class="flex flex-col gap-4" novalidate>
+        <!-- Group 1: Street Address -->
+        <div class="grid grid-cols-1 gap-3.5">
+          <label class="flex flex-col gap-1.5 w-full">
+            <div class="flex items-center justify-between">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">House / Building</span>
+              <span data-design-text-token="body-sm" class="font-body text-body-sm text-on-surface-muted">Optional</span>
+            </div>
+            <input type="text" placeholder="Unit 4B, Block 12" class="w-full h-[52px] px-4 rounded-md bg-surface-input border border-outline/70 text-body-lg text-on-surface placeholder:text-on-surface-muted/60 focus:outline-none focus:border-bright-teal focus:ring-1 focus:ring-bright-teal/40 transition-colors duration-state-change">
+          </label>
+
+          <label class="flex flex-col gap-1.5 w-full">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Street</span>
+            <input type="text" placeholder="BS Aquino Drive" class="w-full h-[52px] px-4 rounded-md bg-surface-input border border-outline/70 text-body-lg text-on-surface placeholder:text-on-surface-muted/60 focus:outline-none focus:border-bright-teal focus:ring-1 focus:ring-bright-teal/40 transition-colors duration-state-change">
+          </label>
+        </div>
+
+        <!-- Group 2: Philippine Location Hierarchy (Searchable Bottom-Sheet Triggers) -->
+        <div class="grid grid-cols-1 gap-3.5 pt-1">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="flex flex-col gap-1.5">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Region</span>
+              <button type="button" data-sheet-title="Select Region" data-sheet-options="Region VI — Western Visayas,NIR — Negros Island Region,Region VII — Central Visayas" class="location-trigger h-[52px] px-3.5 rounded-md bg-surface-input border border-outline/70 hover:border-bright-teal/60 flex items-center justify-between gap-2 text-left transition-colors duration-state-change">
+                <span data-design-text-token="body-lg" class="selected-value font-body text-body-lg text-on-surface truncate">Region VI</span>
+                <span class="material-symbols-outlined text-[18px] text-on-surface-muted shrink-0" aria-hidden="true">expand_more</span>
+              </button>
+            </div>
+
+            <div class="flex flex-col gap-1.5">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Province</span>
+              <button type="button" data-sheet-title="Select Province" data-sheet-options="Negros Occidental,Iloilo,Capiz,Aklan,Antique,Guimaras" class="location-trigger h-[52px] px-3.5 rounded-md bg-surface-input border border-outline/70 hover:border-bright-teal/60 flex items-center justify-between gap-2 text-left transition-colors duration-state-change">
+                <span data-design-text-token="body-lg" class="selected-value font-body text-body-lg text-on-surface truncate">Negros Occ.</span>
+                <span class="material-symbols-outlined text-[18px] text-on-surface-muted shrink-0" aria-hidden="true">expand_more</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex flex-col gap-1.5">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">City / Municipality</span>
+            <button type="button" data-sheet-title="Select City / Municipality" data-sheet-options="Bacolod City,Talisay City,Silay City,Bago City,Murcia,Victorias City" class="location-trigger h-[52px] px-4 rounded-md bg-surface-input border border-outline/70 hover:border-bright-teal/60 flex items-center justify-between gap-2 text-left transition-colors duration-state-change">
+              <span data-design-text-token="body-lg" class="selected-value font-body text-body-lg text-on-surface">Bacolod City</span>
+              <span class="material-symbols-outlined text-[20px] text-on-surface-muted shrink-0" aria-hidden="true">expand_more</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div class="col-span-2 flex flex-col gap-1.5">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Barangay</span>
+              <button type="button" data-sheet-title="Select Barangay (Bacolod)" data-sheet-options="Villamonte,Mandalagan,Bata,Estefania,Taculing,Singcang-Airport,Tangub,Alijis,Mansilingan,Sum-ag" class="location-trigger h-[52px] px-3.5 rounded-md bg-surface-input border border-outline/70 hover:border-bright-teal/60 flex items-center justify-between gap-2 text-left transition-colors duration-state-change">
+                <span data-design-text-token="body-lg" class="selected-value font-body text-body-lg text-on-surface truncate">Villamonte</span>
+                <span class="material-symbols-outlined text-[18px] text-on-surface-muted shrink-0" aria-hidden="true">expand_more</span>
+              </button>
+            </div>
+
+            <label class="col-span-1 flex flex-col gap-1.5">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Postal Code</span>
+              <input type="text" inputmode="numeric" maxlength="4" value="6100" class="w-full h-[52px] px-3.5 rounded-md bg-surface-input border border-outline/70 text-body-lg text-on-surface tabular-nums focus:outline-none focus:border-bright-teal focus:ring-1 focus:ring-bright-teal/40 transition-colors duration-state-change">
+            </label>
+          </div>
+        </div>
+      </form>
+    </div>
+
+    <!-- Bottom Navigation Actions -->
+    <footer class="relative z-10 grid grid-cols-5 gap-3 pt-6">
+      <!-- COMPONENT: button-secondary -->
+      <a href="../04-signup-account/SignUpAccount.html" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="col-span-2 min-h-[52px] px-4 rounded-lg bg-surface-elevated border border-outline/60 text-on-surface font-title text-title-md hover:border-bright-teal/50 flex items-center justify-center transition-all duration-state-change">
+        <span data-design-text-token="title-md">Back</span>
+      </a>
+
+      <!-- COMPONENT: button-primary -->
+      <a href="../06-signup-security/SignUpSecurity.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="col-span-3 min-h-[52px] px-6 rounded-lg bg-primary bg-gradient-to-r from-primary to-bright-teal text-on-primary font-title text-title-md shadow-[0_8px_24px_-6px_rgba(20,184,166,0.35)] hover:brightness-110 active:scale-[0.99] flex items-center justify-center gap-2 transition-all duration-state-change">
+        <span data-design-text-token="title-md">Continue</span>
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">arrow_forward</span>
+      </a>
+    </footer>
+
+    <!-- Searchable Bottom Sheet Modal for Long Location Lists -->
+    <div id="location-sheet" class="hidden fixed inset-0 z-50 flex items-end justify-center bg-surface/80 backdrop-blur-sm">
+      <div class="w-full max-w-[430px] rounded-t-xl bg-surface-elevated border-t border-outline/60 p-5 flex flex-col gap-4 max-h-[618px]" data-stitch-vh="max-h-[618px]===max-h-[70vh]">
+        <div class="w-10 h-1 rounded-full bg-outline/70 mx-auto"></div>
+        <div class="flex items-center justify-between">
+          <h2 id="sheet-title" data-design-text-token="headline-sm" class="font-headline text-headline-sm text-on-surface">Select Location</h2>
+          <button type="button" id="close-sheet" aria-label="Close selector" class="w-10 h-10 rounded-md bg-surface-input text-on-surface-muted hover:text-on-surface flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">close</span>
+          </button>
+        </div>
+        <div class="relative flex items-center h-[48px] rounded-md bg-surface-input border border-outline/70 px-3 gap-2">
+          <span class="material-symbols-outlined text-[18px] text-on-surface-muted" aria-hidden="true">search</span>
+          <input id="sheet-search" type="search" placeholder="Search..." class="w-full bg-transparent border-none text-body-lg text-on-surface placeholder:text-on-surface-muted/60 focus:outline-none focus:ring-0">
+        </div>
+        <ul id="sheet-list" class="overflow-y-auto flex flex-col gap-1 max-h-[353px]" data-stitch-vh="max-h-[353px]===max-h-[40vh]"></ul>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    (function () {
+      const sheet = document.getElementById('location-sheet');
+      const sheetTitle = document.getElementById('sheet-title');
+      const sheetSearch = document.getElementById('sheet-search');
+      const sheetList = document.getElementById('sheet-list');
+      const closeBtn = document.getElementById('close-sheet');
+      let activeTrigger = null;
+      let currentOptions = [];
+
+      function renderOptions(filter) {
+        const q = (filter || '').toLowerCase();
+        sheetList.innerHTML = '';
+        currentOptions
+          .filter((opt) => opt.toLowerCase().includes(q))
+          .forEach((opt) => {
+            const li = document.createElement('li');
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'w-full min-h-[48px] px-3.5 rounded-md text-left font-body text-body-lg text-on-surface hover:bg-primary/15 hover:text-cyan-highlight flex items-center justify-between transition-colors duration-state-change';
+            btn.innerHTML = `<span>${opt}</span><span class="material-symbols-outlined text-[18px] text-cyan-highlight opacity-0">check</span>`;
+            btn.addEventListener('click', () => {
+              if (activeTrigger) {
+                activeTrigger.querySelector('.selected-value').textContent = opt;
+              }
+              sheet.classList.add('hidden');
+            });
+            li.appendChild(btn);
+            sheetList.appendChild(li);
+          });
+      }
+
+      document.querySelectorAll('.location-trigger').forEach((trigger) => {
+        trigger.addEventListener('click', () => {
+          activeTrigger = trigger;
+          sheetTitle.textContent = trigger.dataset.sheetTitle;
+          currentOptions = (trigger.dataset.sheetOptions || '').split(',');
+          sheetSearch.value = '';
+          renderOptions('');
+          sheet.classList.remove('hidden');
+          sheetSearch.focus();
+        });
+      });
+
+      sheetSearch.addEventListener('input', (e) => renderOptions(e.target.value));
+      closeBtn.addEventListener('click', () => { sheet.classList.add('hidden'); });
+    })();
+  </script>
+
+
+</body></html>

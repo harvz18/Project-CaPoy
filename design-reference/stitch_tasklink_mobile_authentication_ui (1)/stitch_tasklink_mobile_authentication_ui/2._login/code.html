@@ -1,0 +1,235 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>TASKLINK — Login</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#115E59',
+        'on-primary': '#FFFFFF',
+        'bright-teal': '#0F766E',
+        'cyan-highlight': '#0F766E',
+        'surface': '#F8FAFC',
+        'surface-secondary': '#F1F5F9',
+        'surface-elevated': '#FFFFFF',
+        'surface-input': '#F1F5F9',
+        'on-surface': '#0F172A',
+        'on-surface-muted': '#475569',
+        'outline': '#CBD5E1',
+        'success': '#059669',
+        'warning': '#D97706',
+        'error': '#DC2626',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '14px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['26px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '240ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary/20">
+  <main class="relative min-h-[884px] w-full max-w-[430px] mx-auto bg-surface overflow-hidden flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Upper Area: Light Premium Header with Subtle Corner Ribbons -->
+    <header class="relative px-page-margin pt-10 pb-7 shrink-0">
+      <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrD9qFggHICZikk88Dw23lCHnOalZTC8GxS-37m1sy2khQEIXhBUQW2__BNl1In9XA_jbQl5JAysegDTn__t19Leso3K90ASJMTrOXbEeDm6fWwI5_hwKz6FEEzHAj3d7bck2h6XiIScnqVjwYa0n7kuXKgVJCR6c6pQ_7v1BPb3ZPKE2ihoSFaKqaTozesDw9nElIzavKKO3TNoUJpf0OEHRTttO12lLaih6RSYhB_Kn4bRfzmWaeAx5ZNsdibRs9A96B4" alt class="w-full h-full object-cover object-top opacity-90">
+        <div class="absolute inset-0 bg-gradient-to-b from-surface/10 via-surface/50 to-surface"></div>
+      </div>
+
+      <div class="relative z-10 flex flex-col gap-5">
+        <div class="flex items-center justify-between">
+          <!-- COMPONENT: button-icon -->
+          <a href="../01-welcome/Welcome.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Back to welcome" class="w-12 h-12 rounded-md bg-surface-elevated/80 backdrop-blur-md border border-outline/60 text-on-surface hover:border-bright-teal/50 hover:text-cyan-highlight active:scale-95 transition-all duration-state-change ease-state-change flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+          </a>
+
+          <span data-design-text-token="label-sm" class="font-label text-label-sm tracking-widest text-primary bg-surface-elevated/90 backdrop-blur-md border border-outline/60 px-3 py-1 rounded-full">TASKLINK</span>
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">
+            Welcome back
+          </h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">
+            Log in to your TASKLINK account.
+          </p>
+        </div>
+      </div>
+    </header>
+
+    <!-- Lower Area: Elevated Translucent Dark Form Surface -->
+    <section class="relative z-10 flex-1 rounded-t-xl bg-surface-elevated/85 backdrop-blur-md border-t border-outline/50 px-page-margin pt-6 pb-8 flex flex-col justify-between gap-6">
+      <form id="login-form" class="flex flex-col gap-4" novalidate>
+        <!-- Segmented Authentication Method Selector -->
+        <!-- COMPONENT: tabs-horizontal -->
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="w-full">
+          <div role="tablist" aria-label="Authentication method" class="grid grid-cols-2 p-1 rounded-md bg-surface-input border border-outline/60">
+            <button type="button" role="tab" id="tab-password" aria-selected="true" aria-controls="panel-password" tabindex="0" class="min-h-[40px] rounded-sm bg-surface-elevated text-on-surface border border-bright-teal/40 font-label text-label-lg transition-all duration-state-change ease-state-change">
+              <span data-design-text-token="label-lg">Password</span>
+            </button>
+            <button type="button" role="tab" id="tab-sms" aria-selected="false" aria-controls="panel-sms" tabindex="-1" class="min-h-[40px] rounded-sm text-on-surface-muted hover:text-on-surface font-label text-label-lg transition-all duration-state-change ease-state-change">
+              <span data-design-text-token="label-lg">SMS Code</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Mobile Number Input (+63) -->
+        <!-- COMPONENT: input-field-icon -->
+        <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-1.5 w-full">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Mobile number</span>
+          <div class="relative flex items-center w-full h-[52px] rounded-md bg-surface-input border border-outline/70 focus-within:border-bright-teal focus-within:ring-1 focus-within:ring-bright-teal/40 transition-colors duration-state-change ease-state-change">
+            <span class="pl-4 pr-3 py-1 border-r border-outline/60 font-body text-body-lg text-cyan-highlight tabular-nums select-none">+63</span>
+            <input id="login-phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="917 482 1903" class="w-full h-full px-3 bg-transparent border-none text-body-lg text-on-surface tabular-nums placeholder:text-on-surface-muted/60 focus:outline-none focus:ring-0">
+          </div>
+        </label>
+
+        <!-- Password Panel -->
+        <div id="panel-password" role="tabpanel" aria-labelledby="tab-password" class="flex flex-col gap-3">
+          <label data-component-id="input-field-password" data-component-type="input-field" data-component-variant="password" class="flex flex-col gap-1.5 w-full">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Password</span>
+            <div class="relative flex items-center w-full h-[52px] rounded-md bg-surface-input border border-outline/70 focus-within:border-bright-teal focus-within:ring-1 focus-within:ring-bright-teal/40 transition-colors duration-state-change ease-state-change">
+              <input id="login-password" type="password" autocomplete="current-password" placeholder="Enter your password" class="w-full h-full pl-4 pr-12 bg-transparent border-none text-body-lg text-on-surface placeholder:text-on-surface-muted/60 focus:outline-none focus:ring-0">
+              <button type="button" id="toggle-password" aria-label="Show password" class="w-12 h-12 flex items-center justify-center text-on-surface-muted hover:text-on-surface transition-colors duration-state-change">
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+              </button>
+            </div>
+          </label>
+
+          <div class="flex justify-end">
+            <a href="../07-forgot-password/ForgotPassword.html" data-design-text-token="label-lg" class="font-label text-label-lg text-cyan-highlight hover:underline py-1">
+              Forgot password?
+            </a>
+          </div>
+
+          <!-- COMPONENT: button-primary -->
+          <button type="submit" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full min-h-[52px] mt-1 px-6 rounded-lg bg-primary bg-gradient-to-r from-primary to-bright-teal text-on-primary font-title text-title-md shadow-[0_8px_24px_-6px_rgba(20,184,166,0.35)] hover:brightness-110 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-highlight transition-all duration-state-change ease-state-change flex items-center justify-center">
+            <span data-design-text-token="title-md">Log In</span>
+          </button>
+        </div>
+
+        <!-- SMS Code Panel (Hidden by default) -->
+        <div id="panel-sms" role="tabpanel" aria-labelledby="tab-sms" class="hidden flex flex-col gap-4">
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">
+            We will send a 6-digit verification code via SMS to your registered mobile number.
+          </p>
+
+          <!-- COMPONENT: button-primary -->
+          <a href="../03-sms-verification/SmsVerification.html" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full min-h-[52px] px-6 rounded-lg bg-primary bg-gradient-to-r from-primary to-bright-teal text-on-primary font-title text-title-md shadow-[0_8px_24px_-6px_rgba(20,184,166,0.35)] hover:brightness-110 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-highlight transition-all duration-state-change ease-state-change flex items-center justify-center gap-2">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">sms</span>
+            <span data-design-text-token="title-md">Send Verification Code</span>
+          </a>
+        </div>
+      </form>
+
+      <!-- Bottom Sign Up Prompt -->
+      <footer class="pt-4 border-t border-outline/40 flex items-center justify-center gap-1.5">
+        <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">Don&#39;t have an account?</span>
+        <a href="../04-signup-account/SignUpAccount.html" data-design-text-token="label-lg" class="font-label text-label-lg text-cyan-highlight hover:underline py-2 px-1">
+          Sign Up
+        </a>
+      </footer>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const tabPassword = document.getElementById('tab-password');
+      const tabSms = document.getElementById('tab-sms');
+      const panelPassword = document.getElementById('panel-password');
+      const panelSms = document.getElementById('panel-sms');
+      const togglePassword = document.getElementById('toggle-password');
+      const passwordInput = document.getElementById('login-password');
+
+      function activateTab(mode) {
+        const isPwd = mode === 'password';
+        tabPassword.setAttribute('aria-selected', String(isPwd));
+        tabSms.setAttribute('aria-selected', String(!isPwd));
+        tabPassword.tabIndex = isPwd ? 0 : -1;
+        tabSms.tabIndex = isPwd ? -1 : 0;
+
+        if (isPwd) {
+          tabPassword.className = 'min-h-[40px] rounded-sm bg-surface-elevated text-on-surface border border-bright-teal/40 font-label text-label-lg transition-all duration-state-change ease-state-change';
+          tabSms.className = 'min-h-[40px] rounded-sm text-on-surface-muted hover:text-on-surface font-label text-label-lg transition-all duration-state-change ease-state-change';
+          panelPassword.classList.remove('hidden');
+          panelSms.classList.add('hidden');
+        } else {
+          tabSms.className = 'min-h-[40px] rounded-sm bg-surface-elevated text-on-surface border border-bright-teal/40 font-label text-label-lg transition-all duration-state-change ease-state-change';
+          tabPassword.className = 'min-h-[40px] rounded-sm text-on-surface-muted hover:text-on-surface font-label text-label-lg transition-all duration-state-change ease-state-change';
+          panelSms.classList.remove('hidden');
+          panelPassword.classList.add('hidden');
+        }
+      }
+
+      tabPassword.addEventListener('click', () => activateTab('password'));
+      tabSms.addEventListener('click', () => activateTab('sms'));
+
+      togglePassword.addEventListener('click', () => {
+        const isHidden = passwordInput.type === 'password';
+        passwordInput.type = isHidden ? 'text' : 'password';
+        togglePassword.setAttribute('aria-label', isHidden ? 'Hide password' : 'Show password');
+        togglePassword.querySelector('.material-symbols-outlined').textContent = isHidden ? 'visibility_off' : 'visibility';
+      });
+    })();
+  </script>
+
+
+</body></html>

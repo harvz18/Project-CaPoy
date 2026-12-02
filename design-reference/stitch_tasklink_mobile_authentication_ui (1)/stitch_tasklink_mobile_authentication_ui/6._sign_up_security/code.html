@@ -1,0 +1,242 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>TASKLINK — Secure Your Account</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#115E59',
+        'on-primary': '#FFFFFF',
+        'bright-teal': '#0F766E',
+        'cyan-highlight': '#0F766E',
+        'surface': '#F8FAFC',
+        'surface-secondary': '#F1F5F9',
+        'surface-elevated': '#FFFFFF',
+        'surface-input': '#F1F5F9',
+        'on-surface': '#0F172A',
+        'on-surface-muted': '#475569',
+        'outline': '#CBD5E1',
+        'success': '#059669',
+        'warning': '#D97706',
+        'error': '#DC2626',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '14px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Inter"', 'sans-serif'],
+        'headline': ['"Inter"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['30px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['26px', { lineHeight: '32px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'body-lg': ['15px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '240ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased selection:bg-primary/20">
+  <main class="relative min-h-[884px] w-full max-w-[430px] mx-auto bg-surface overflow-hidden flex flex-col justify-between px-page-margin pt-10 pb-8" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <!-- Subtle Top Corner Ribbon Accent -->
+    <div class="pointer-events-none absolute top-0 left-0 right-0 h-36 overflow-hidden" aria-hidden="true">
+      <img src="https://lh3.googleusercontent.com/aida/ALJJyrD9qFggHICZikk88Dw23lCHnOalZTC8GxS-37m1sy2khQEIXhBUQW2__BNl1In9XA_jbQl5JAysegDTn__t19Leso3K90ASJMTrOXbEeDm6fWwI5_hwKz6FEEzHAj3d7bck2h6XiIScnqVjwYa0n7kuXKgVJCR6c6pQ_7v1BPb3ZPKE2ihoSFaKqaTozesDw9nElIzavKKO3TNoUJpf0OEHRTttO12lLaih6RSYhB_Kn4bRfzmWaeAx5ZNsdibRs9A96B4" alt class="w-full h-full object-cover object-top opacity-85">
+      <div class="absolute inset-0 bg-gradient-to-b from-surface/10 via-surface/55 to-surface"></div>
+    </div>
+
+    <div class="relative z-10 flex flex-col gap-6">
+      <!-- Header & Step 3 Progress -->
+      <header class="flex flex-col gap-4">
+        <div class="flex items-center justify-between">
+          <!-- COMPONENT: button-icon -->
+          <a href="../05-signup-address/SignUpAddress.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Go back" class="w-12 h-12 rounded-md bg-surface-elevated/80 backdrop-blur-md border border-outline/60 text-on-surface hover:border-bright-teal/50 hover:text-cyan-highlight active:scale-95 transition-all duration-state-change ease-state-change flex items-center justify-center">
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_back</span>
+          </a>
+
+          <div class="flex items-center gap-2 bg-surface-elevated/90 backdrop-blur-md border border-outline/60 px-3 py-1 rounded-full">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-primary">Step 3 of 3</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-surface-muted">· Security</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2" role="progressbar" aria-valuenow="3" aria-valuemin="1" aria-valuemax="3" aria-label="Registration step 3 of 3">
+          <div class="h-1 rounded-full bg-primary"></div>
+          <div class="h-1 rounded-full bg-primary"></div>
+          <div class="h-1 rounded-full bg-bright-teal"></div>
+        </div>
+
+        <div class="flex flex-col gap-1">
+          <h1 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface">
+            Secure your account
+          </h1>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-muted">
+            Create a password to protect your TASKLINK account.
+          </p>
+        </div>
+      </header>
+
+      <!-- Password Form -->
+      <form class="flex flex-col gap-4" novalidate>
+        <!-- Create Password -->
+        <label class="flex flex-col gap-1.5 w-full">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Create Password</span>
+          <div class="relative flex items-center w-full h-[52px] rounded-md bg-surface-input border border-outline/70 focus-within:border-bright-teal focus-within:ring-1 focus-within:ring-bright-teal/40 transition-colors duration-state-change">
+            <input id="create-password" type="password" autocomplete="new-password" value="Bacolod2026" placeholder="Minimum 8 characters" class="w-full h-full pl-4 pr-12 bg-transparent border-none text-body-lg text-on-surface placeholder:text-on-surface-muted/60 focus:outline-none focus:ring-0">
+            <button type="button" data-target="create-password" aria-label="Show password" class="pwd-toggle w-12 h-12 flex items-center justify-center text-on-surface-muted hover:text-on-surface transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+            </button>
+          </div>
+        </label>
+
+        <!-- Compact Password Requirements -->
+        <div class="rounded-md bg-surface-elevated/80 border border-outline/50 px-3.5 py-3 grid grid-cols-2 gap-2">
+          <div id="req-len" class="flex items-center gap-2 text-cyan-highlight">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">8+ characters</span>
+          </div>
+          <div id="req-upper" class="flex items-center gap-2 text-cyan-highlight">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">1 uppercase letter</span>
+          </div>
+          <div id="req-num" class="flex items-center gap-2 text-cyan-highlight">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check_circle</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">1 number</span>
+          </div>
+          <div id="req-match" class="flex items-center gap-2 text-on-surface-muted">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">radio_button_unchecked</span>
+            <span data-design-text-token="body-sm" class="font-body text-body-sm">Passwords match</span>
+          </div>
+        </div>
+
+        <!-- Confirm Password -->
+        <label class="flex flex-col gap-1.5 w-full">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Confirm Password</span>
+          <div id="confirm-wrapper" class="relative flex items-center w-full h-[52px] rounded-md bg-surface-input border border-outline/70 focus-within:border-bright-teal focus-within:ring-1 focus-within:ring-bright-teal/40 transition-colors duration-state-change">
+            <input id="confirm-password" type="password" autocomplete="new-password" placeholder="Re-enter your password" class="w-full h-full pl-4 pr-12 bg-transparent border-none text-body-lg text-on-surface placeholder:text-on-surface-muted/60 focus:outline-none focus:ring-0">
+            <button type="button" data-target="confirm-password" aria-label="Show confirm password" class="pwd-toggle w-12 h-12 flex items-center justify-center text-on-surface-muted hover:text-on-surface transition-colors duration-state-change">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">visibility</span>
+            </button>
+          </div>
+          <span id="match-error" hidden role="alert" data-design-text-token="body-sm" class="font-body text-body-sm text-error">
+            Passwords do not match.
+          </span>
+        </label>
+      </form>
+    </div>
+
+    <!-- Bottom Action -->
+    <footer class="relative z-10 flex flex-col gap-3 pt-6">
+      <!-- COMPONENT: button-primary -->
+      <button type="button" id="create-account-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full min-h-[52px] px-6 rounded-lg bg-primary bg-gradient-to-r from-primary to-bright-teal text-on-primary font-title text-title-md shadow-[0_8px_24px_-6px_rgba(20,184,166,0.35)] hover:brightness-110 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-highlight transition-all duration-state-change ease-state-change flex items-center justify-center">
+        <span data-design-text-token="title-md">Create Account</span>
+      </button>
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      const pwd = document.getElementById('create-password');
+      const confirmPwd = document.getElementById('confirm-password');
+      const confirmWrapper = document.getElementById('confirm-wrapper');
+      const matchError = document.getElementById('match-error');
+
+      function setReq(el, ok) {
+        const icon = el.querySelector('.material-symbols-outlined');
+        if (ok) {
+          el.className = 'flex items-center gap-2 text-cyan-highlight';
+          icon.textContent = 'check_circle';
+        } else {
+          el.className = 'flex items-center gap-2 text-on-surface-muted';
+          icon.textContent = 'radio_button_unchecked';
+        }
+      }
+
+      function validate() {
+        const v = pwd.value;
+        const c = confirmPwd.value;
+        setReq(document.getElementById('req-len'), v.length >= 8);
+        setReq(document.getElementById('req-upper'), /[A-Z]/.test(v));
+        setReq(document.getElementById('req-num'), /\d/.test(v));
+
+        const matches = c.length > 0 && v === c;
+        setReq(document.getElementById('req-match'), matches);
+
+        if (c.length > 0 && v !== c) {
+          matchError.hidden = false;
+          confirmWrapper.classList.add('border-error');
+          confirmWrapper.classList.remove('border-outline/70');
+        } else {
+          matchError.hidden = true;
+          confirmWrapper.classList.remove('border-error');
+          confirmWrapper.classList.add('border-outline/70');
+        }
+      }
+
+      pwd.addEventListener('input', validate);
+      confirmPwd.addEventListener('input', validate);
+
+      document.querySelectorAll('.pwd-toggle').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const input = document.getElementById(btn.dataset.target);
+          const isHidden = input.type === 'password';
+          input.type = isHidden ? 'text' : 'password';
+          btn.querySelector('.material-symbols-outlined').textContent = isHidden ? 'visibility_off' : 'visibility';
+        });
+      });
+
+      validate();
+    })();
+  </script>
+
+
+</body></html>

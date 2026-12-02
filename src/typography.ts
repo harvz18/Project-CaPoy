@@ -9,6 +9,8 @@ export const interFonts = {
 } as const;
 
 export const typography = StyleSheet.create({
+  authDisplay: { fontFamily: interFonts.bold, fontSize: 28, lineHeight: 34 },
+  authHeadline: { fontFamily: interFonts.bold, fontSize: 26, lineHeight: 32 },
   screenTitle: { fontFamily: interFonts.bold, fontSize: 22, lineHeight: 28 },
   sectionTitle: { fontFamily: interFonts.bold, fontSize: 20, lineHeight: 26 },
   sectionTitleSmall: { fontFamily: interFonts.bold, fontSize: 18, lineHeight: 24 },

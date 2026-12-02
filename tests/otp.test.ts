@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { canResendOtp, getOtpResendRemainingSeconds, isValidOtpCode, sanitizeOtpInput } from "../src/utils/otp";
-import { formatPhilippineMobileForInput, normalizePhilippineMobileNumber, normalizeStoredPhilippineMobileNumber, phoneVerificationErrorMessage, removePhilippineMobileLeadingZero } from "../src/domain/phoneVerification";
+import { formatPhilippineMobileForInput, maskPhilippineMobileNumber, normalizePhilippineMobileNumber, normalizeStoredPhilippineMobileNumber, phoneVerificationErrorMessage, removePhilippineMobileLeadingZero, sanitizePhilippineMobileInput } from "../src/domain/phoneVerification";
 
 test("OTP input is numeric and constrained to six digits", () => {
   assert.equal(sanitizeOtpInput("12a-34 5678"), "123456");
@@ -29,4 +29,11 @@ test("phone verification accepts local, compact, and E.164 Philippine formats an
   assert.equal(formatPhilippineMobileForInput("9171234567"), "09171234567");
   assert.match(phoneVerificationErrorMessage({ code: "auth/code-expired" }), /expired/i);
   assert.match(phoneVerificationErrorMessage({ code: "auth/credential-already-in-use" }), /another account/i);
+});
+
+test("fixed +63 fields accept local and E.164 paste without duplicating the country code", () => {
+  assert.equal(sanitizePhilippineMobileInput("0917 123 4567"), "9171234567");
+  assert.equal(sanitizePhilippineMobileInput("+63 917 123 4567"), "9171234567");
+  assert.equal(sanitizePhilippineMobileInput("9171234567"), "9171234567");
+  assert.equal(maskPhilippineMobileNumber("9171234567").endsWith("4567"), true);
 });
