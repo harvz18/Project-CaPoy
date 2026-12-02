@@ -89,7 +89,10 @@ export default function WorkerDashboardScreen() {
     (task) => task.workerId === currentUser?.id && (task.status === "Finished" || task.status === "Archived")
   );
   const smartMatches = rankedPostedTasks.filter(({ match }) => match.eligible);
-  const bestFitJobs = rankedPostedTasks.filter(({ match }) => match.eligible && match.score >= 90);
+  // Every eligible task is a genuine nearby capability match. Its score ranks it
+  // against the other matches, but must not hide it merely because distance or
+  // availability puts the score below 90%.
+  const bestFitJobs = rankedPostedTasks.filter(({ match }) => match.eligible);
   const bestFitTaskIds = new Set(bestFitJobs.map(({ task }) => task.id));
   const topOpportunityJobs = rankedPostedTasks.filter(({ task }) => !bestFitTaskIds.has(task.id));
   const visibleTopOpportunityJobs = topOpportunityJobs.slice(0, visibleTopOpportunityCount);
@@ -478,7 +481,7 @@ export default function WorkerDashboardScreen() {
             <View style={styles.sectionHeader}>
               <View style={styles.sectionCopy}>
                 <Text style={styles.sectionTitle}>Fits You Best</Text>
-                <Text style={styles.sectionSubtitle}>Jobs matching 90% or more of your profile</Text>
+                <Text style={styles.sectionSubtitle}>Nearby jobs that match your capabilities, ranked for you</Text>
               </View>
             </View>
             <ScrollView

@@ -51,6 +51,13 @@ test("distance contributes to the score within the same preferred radius", () =>
   assert.ok((nearby.breakdown?.proximity ?? 0) > (farther.breakdown?.proximity ?? 0));
 });
 
+test("a qualified nearby task remains eligible below a 90 percent ranking score", () => {
+  const result = scoreWorkerForTask(task({ latitude: 10.71 }), worker(), Date.parse(now));
+
+  assert.equal(result.eligible, true);
+  assert.ok(result.score < 90);
+});
+
 test("experience, ratings, and completed work do not change the match percentage", () => {
   const result = scoreWorkerForTask(task(), worker({
     rating: 0,
