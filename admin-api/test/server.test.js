@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { cashPinSecret, createServer } = require("../server");
+const { cashPinSecret, createServer, summarizeTopRatedUsers } = require("../server");
 
 test("cash confirmation falls back to a stable server-only key when Render has not synced its dedicated secret", () => {
   const originalPinSecret = process.env.CASH_PAYMENT_PIN_SECRET;
@@ -23,6 +23,25 @@ test("cash confirmation falls back to a stable server-only key when Render has n
   }
 });
 
+test("top-rated users rank average rating before review count and omit invalid scores", () => {
+  const users = summarizeTopRatedUsers([
+    { targetUserId: "worker-a", score: 5 },
+    { targetUserId: "worker-a", score: 5 },
+    { targetUserId: "worker-b", score: 5 },
+    { targetUserId: "worker-b", score: 4 },
+    { targetUserId: "worker-c", score: 6 },
+    { targetUserId: "worker-d", score: 0 }
+  ], new Map([
+    ["worker-a", { fullName: "Ava", role: "worker" }],
+    ["worker-b", { fullName: "Ben", role: "worker" }]
+  ]));
+
+  assert.deepEqual(users, [
+    { userId: "worker-a", fullName: "Ava", role: "worker", averageRating: 5, reviewCount: 2 },
+    { userId: "worker-b", fullName: "Ben", role: "worker", averageRating: 4.5, reviewCount: 2 }
+  ]);
+});
+
 test("health is public and protected API data requires a bearer token", async () => {
   const server = createServer().listen(0, "127.0.0.1");
   await new Promise((resolve) => server.once("listening", resolve));
@@ -41,6 +60,8 @@ test("health is public and protected API data requires a bearer token", async ()
     assert.equal(protectedUserReset.status, 401);
     const protectedTasks = await fetch(`http://127.0.0.1:${port}/api/admin/tasks`);
     assert.equal(protectedTasks.status, 401);
+    const protectedTopRatedUsers = await fetch(`http://127.0.0.1:${port}/api/admin/reviews/top-rated`);
+    assert.equal(protectedTopRatedUsers.status, 401);
     const protectedAudit = await fetch(`http://127.0.0.1:${port}/api/admin/audit`);
     assert.equal(protectedAudit.status, 401);
     const protectedModeration = await fetch(`http://127.0.0.1:${port}/api/admin/moderation/account-status`, { method: "POST" });

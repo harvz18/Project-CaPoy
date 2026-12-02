@@ -54,6 +54,7 @@ import {
   loadProfilesById,
   loadSubmittedPayments,
   loadSubmittedPlatformFees,
+  loadTopRatedUsers,
   getPlatformFeeReceiptUrl,
   loadAuditLogPage,
   loadTasksById,
@@ -74,6 +75,7 @@ import {
   Rating,
   Task,
   TaskMatch,
+  TopRatedUser,
   VerificationRequest,
   VerificationDocumentKind,
   ViolationReport,
@@ -372,7 +374,7 @@ const superNavigation = [
   ["applications", "Applications", FileText],
   ["verifications", "Identity review", ClipboardCheck],
   ["financial", "Financial review", TrendingUp],
-  ["feedback", "Feedbacks", Star],
+  ["feedback", "User reviews", Star],
   ["reports", "Violation reports", Flag],
   ["audit", "Audit log", ShieldCheck],
   ["configuration", "Configurations", Settings],
@@ -847,6 +849,41 @@ function useAnalytics(preset: RevenueAnalyticsRangePreset = "7d") {
   return { report, loading, error, reload };
 }
 
+function useTopRatedUsers(enabled: boolean) {
+  const [users, setUsers] = useState<TopRatedUser[]>([]);
+  const [loading, setLoading] = useState(enabled);
+  const [error, setError] = useState("");
+  const reload = useCallback(async () => {
+    if (!enabled) {
+      setUsers([]);
+      setLoading(false);
+      setError("");
+      return;
+    }
+    setLoading(true);
+    setError("");
+    try {
+      const response = await loadTopRatedUsers();
+      setUsers(response.users);
+    } catch (failure) {
+      setUsers([]);
+      setError(errorText(failure));
+    } finally {
+      setLoading(false);
+    }
+  }, [enabled]);
+  useEffect(() => { void reload(); }, [reload]);
+  return { users, loading, error, reload };
+}
+
+function TopRatedUsersPanel({ users, loading, error, onViewReviews }: { users: TopRatedUser[]; loading: boolean; error: string; onViewReviews: () => void }) {
+  return <Panel title="Top rated users" description="Highest average ratings from completed user reviews." action={<button className="button secondary" onClick={onViewReviews}>View user reviews</button>}>
+    {loading ? <TableLoading /> : error ? <EmptyState title="Top-rated review data is temporarily unavailable." /> : users.length ? <Table headers={["User", "Role", "Average rating", "Reviews"]}>
+      {users.map((user) => <tr key={user.userId}><td>{user.fullName}</td><td>{roleLabel(user.role)}</td><td><span className="rating"><Star size={15} fill="currentColor" />{user.averageRating.toFixed(1)}</span></td><td>{user.reviewCount}</td></tr>)}
+    </Table> : <EmptyState title="No completed user reviews yet." />}
+  </Panel>;
+}
+
 function AnalyticsFilters({ preset, setPreset, reload, loading }: { preset: RevenueAnalyticsRangePreset; setPreset: (value: RevenueAnalyticsRangePreset) => void; reload: () => void; loading: boolean }) {
   return <div className="toolbar analytics-filters">
     {(["1d", "3d", "7d", "30d"] as RevenueAnalyticsRangePreset[]).map((value) => <button key={value} className={`button ${preset === value ? "primary" : "secondary"}`} onClick={() => setPreset(value)} disabled={loading}>{value === "1d" ? "1 day" : value === "3d" ? "3 days" : value === "7d" ? "1 week" : "1 month"}</button>)}
@@ -858,8 +895,13 @@ function OperationsDashboard({ scope }: { scope: Scope }) {
   const navigate = useNavigate();
   const [preset, setPreset] = useState<RevenueAnalyticsRangePreset>("7d");
   const { report, loading, error, reload } = useAnalytics(preset);
+  const topRated = useTopRatedUsers(scope === "superadmin");
   if (loading && !report) return <div className="page-stack"><SkeletonCards /></div>;
-  if (error && !report) return <div className="page-stack"><ErrorState message={error} retry={reload} /></div>;
+  if (error && !report) return <div className="page-stack">
+    <div className="page-heading"><div><h2>Operations overview</h2><p>Live operational metrics are temporarily unavailable.</p></div><AnalyticsFilters preset={preset} setPreset={setPreset} reload={reload} loading={loading} /></div>
+    <ErrorState message={error} retry={reload} />
+    {scope === "superadmin" ? <section className="dashboard-grid"><TopRatedUsersPanel {...topRated} onViewReviews={() => navigate("/superadmin/feedback")} /></section> : null}
+  </div>;
   if (!report) return null;
   const active = Object.entries(report.taskInventory.byStatus).filter(([status]) => ["Finding Workers", "Applied", "Accepted", "In Progress", "Pending Approval"].includes(status)).reduce((sum, [, value]) => sum + value, 0);
   return <div className="page-stack">
@@ -878,6 +920,7 @@ function OperationsDashboard({ scope }: { scope: Scope }) {
       <Panel title="Task status distribution" description="Current status of all TaskLink tasks."><StatusDistribution statuses={report.taskInventory.byStatus} /></Panel>
       <Panel title={scope === "superadmin" ? "Governance queue" : "Operational backlog"} description={scope === "superadmin" ? "Open records needing authorized review." : "Read-only workload indicators."}><QueueSummary report={report} scope={scope} navigate={navigate} /></Panel>
       <Panel title="Most requested categories" description="Live task-posting demand in the selected period."><HorizontalBars values={report.activity.byCategory.map((item) => ({ label: item.category, value: item.count }))} empty="No task postings in this period." /></Panel>
+      {scope === "superadmin" ? <TopRatedUsersPanel {...topRated} onViewReviews={() => navigate("/superadmin/feedback")} /> : null}
     </section>
   </div>;
 }
@@ -1634,7 +1677,7 @@ function FeedbackPage() {
   const page = usePaged<Rating>("feedback", {}, dateOrder);
   const filtered = score === "all" ? page.items : page.items.filter((rating) => rating.score === Number(score));
   const profiles = useRecordLookup<Profile>(
-    filtered.map((rating) => rating.targetUserId || ""),
+    filtered.flatMap((rating) => [rating.targetUserId || "", rating.reviewerId || ""]),
     loadProfilesById,
   );
   const tasks = useRecordLookup<Task>(
@@ -1645,8 +1688,8 @@ function FeedbackPage() {
     <div className="page-stack">
       <div className="page-heading">
         <div>
-          <h2>Reviews and feedback</h2>
-          <p>Live feedback records from employers and taskers.</p>
+          <h2>User reviews</h2>
+          <p>Live ratings showing who wrote each review and which user it belongs to.</p>
         </div>
         <div className="toolbar">
           <select value={score} onChange={(event) => setScore(event.target.value)}>
@@ -1656,11 +1699,11 @@ function FeedbackPage() {
         </div>
       </div>
       <Panel
-        title={`Feedback — ${page.total} total records`}
-        description={`Showing ${filtered.length} of ${page.total} feedback records${score === "all" ? "" : ` rated ${score} stars`}.`}
+        title={`User reviews — ${page.total} total records`}
+        description={`Showing ${filtered.length} of ${page.total} user reviews${score === "all" ? "" : ` rated ${score} stars`}.`}
         action={<SortButton direction={dateOrder} onToggle={() => setDateOrder((current) => current === "desc" ? "asc" : "desc")} />}
       >
-        <Table headers={["Rating", "Feedback", "Target user", "Task title", "Date"]}>
+        <Table headers={["Rating", "Review", "Belongs to", "Reviewed by", "Task title", "Date"]}>
           {filtered.map((rating) => (
             <tr key={rating.id}>
               <td>
@@ -1671,6 +1714,7 @@ function FeedbackPage() {
               </td>
               <td>{rating.feedback || "No written feedback"}</td>
               <td>{rating.targetUserId ? profiles[rating.targetUserId]?.fullName || "User unavailable" : "User unavailable"}</td>
+              <td>{rating.reviewerId ? profiles[rating.reviewerId]?.fullName || "User unavailable" : "User unavailable"}</td>
               <td>{rating.taskId ? tasks[rating.taskId]?.title || "Task unavailable" : "Task unavailable"}</td>
               <td>{date(rating.createdAt)}</td>
             </tr>

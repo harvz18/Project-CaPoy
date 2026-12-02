@@ -196,6 +196,40 @@ async function portalCollectionPage({ request, db, collection, fields, sortField
   return portalPage(sortPortalRecords(withIds(snapshot), sortField, direction), request, fields);
 }
 
+function summarizeTopRatedUsers(ratings, profiles, limit = 5) {
+  const totals = new Map();
+  for (const rating of ratings) {
+    const score = Number(rating.score);
+    if (!rating.targetUserId || !Number.isFinite(score) || score < 1 || score > 5) continue;
+    const current = totals.get(rating.targetUserId) || { total: 0, count: 0 };
+    totals.set(rating.targetUserId, { total: current.total + score, count: current.count + 1 });
+  }
+  return [...totals.entries()]
+    .map(([userId, total]) => {
+      const profile = profiles.get(userId) || {};
+      return {
+        userId,
+        fullName: typeof profile.fullName === "string" && profile.fullName.trim() ? profile.fullName.trim() : "Account unavailable",
+        role: profile.role,
+        averageRating: Math.round((total.total / total.count) * 10) / 10,
+        reviewCount: total.count
+      };
+    })
+    .sort((left, right) => right.averageRating - left.averageRating || right.reviewCount - left.reviewCount || left.fullName.localeCompare(right.fullName))
+    .slice(0, limit);
+}
+
+async function topRatedUsers({ db }) {
+  const ratingsSnapshot = await db.collection("ratings").get();
+  const ratings = withIds(ratingsSnapshot);
+  const userIds = [...new Set(ratings.map((rating) => rating.targetUserId).filter(Boolean))];
+  const profileSnapshots = userIds.length
+    ? await db.getAll(...userIds.map((userId) => db.collection("users").doc(userId)))
+    : [];
+  const profiles = new Map(profileSnapshots.filter((profile) => profile.exists).map((profile) => [profile.id, profile.data()]));
+  return { users: summarizeTopRatedUsers(ratings, profiles) };
+}
+
 async function auditLogPage({ request, db }) {
   const { pageSize, direction } = portalPageOptions(request);
   const cursorId = typeof request.query.cursor === "string" ? request.query.cursor : "";
@@ -2340,6 +2374,7 @@ function createServer() {
   app.post("/api/admin/users/delete", route("superadmin", deleteDemoUser));
   app.post("/api/admin/users/reset-demo", route("superadmin", resetDemoUser));
   app.get("/api/admin/applications", route("superadmin", ({ request, db }) => portalCollectionPage({ request, db, collection: "taskMatches", fields: ["taskId", "workerId", "clientId", "acceptanceStatus", "proposedAmount"] })));
+  app.get("/api/admin/reviews/top-rated", route("superadmin", topRatedUsers));
   app.get("/api/admin/feedback", route("superadmin", ({ request, db }) => portalCollectionPage({ request, db, collection: "ratings", fields: ["feedback", "taskId", "targetUserId", "reviewerId", "score"] })));
   app.get("/api/admin/reports", route("superadmin", ({ request, db }) => portalCollectionPage({ request, db, collection: "violationReports", fields: ["category", "reason", "targetUserId", "reporterId", "status"] })));
   app.get("/api/admin/audit", route("superadmin", auditLogPage));
@@ -2367,4 +2402,4 @@ if (require.main === module) {
   createServer().listen(port, "0.0.0.0", () => console.log(`TaskLink admin API listening on ${port}`));
 }
 
-module.exports = { ApiError, allowedOrigins, cashPinSecret, createServer, findStoredPlatformFeeReceipt, firebaseOptions, firestorePlatformFeeReceiptPath, portalTasksPage };
+module.exports = { ApiError, allowedOrigins, cashPinSecret, createServer, findStoredPlatformFeeReceipt, firebaseOptions, firestorePlatformFeeReceiptPath, portalTasksPage, summarizeTopRatedUsers };

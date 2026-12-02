@@ -48,6 +48,7 @@ export type RevenueAnalyticsReport = {
   daily: Array<{ date: string; feeObligations: number; netRetainedRevenueCentavos: number }>;
 };
 export type Rating = { id: string; reviewerId?: string; targetUserId?: string; taskId?: string; score?: number; feedback?: string; createdAt?: string };
+export type TopRatedUser = { userId: string; fullName: string; role?: Role; averageRating: number; reviewCount: number };
 export type AuditLog = { id: string; actorId?: string; action?: string; targetType?: string; targetId?: string; reason?: string; createdAt?: string };
 export type ViolationReport = { id: string; reporterId?: string; targetUserId?: string; category?: string; reason?: string; status?: string; createdAt?: string };
 export type ModerationUser = Profile & { accountStatus?: AccountStatus; restrictionReason?: string; restrictionEvidenceReference?: string; restrictedAt?: string };

@@ -2,7 +2,7 @@ import { collection, doc, documentId, DocumentData, getCountFromServer, getDoc, 
 import { getDownloadURL, ref } from "firebase/storage";
 import { db, storage } from "./firebase";
 import { getAdminApi, postAdminApi } from "./adminApi";
-import { AuditLog, BasicDashboardCounts, ModerationUser, Payment, PlatformFee, PlatformRevenueOverview, PortalPage, Profile, Rating, RevenueAnalyticsRangePreset, RevenueAnalyticsReport, SuperadminOverview, Task, TaskMatch, VerificationDocumentKind, VerificationRequest, ViolationReport } from "./types";
+import { AuditLog, BasicDashboardCounts, ModerationUser, Payment, PlatformFee, PlatformRevenueOverview, PortalPage, Profile, Rating, RevenueAnalyticsRangePreset, RevenueAnalyticsReport, SuperadminOverview, Task, TaskMatch, TopRatedUser, VerificationDocumentKind, VerificationRequest, ViolationReport } from "./types";
 
 function requireServices() { if (!db) throw new Error("Firebase is not configured."); return { db }; }
 function records<T>(snapshot: { docs: QueryDocumentSnapshot<DocumentData>[] }) { return snapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as T); }
@@ -52,6 +52,10 @@ export async function loadTasksById(ids: string[]) {
   if (!ids.filter(Boolean).length) return {};
   const response = await postAdminApi<{ tasks: Record<string, Task> }>("/api/admin/tasks/lookup", { ids });
   return response.tasks;
+}
+
+export async function loadTopRatedUsers() {
+  return getAdminApi<{ users: TopRatedUser[] }>("/api/admin/reviews/top-rated");
 }
 
 export async function loadSubmittedPayments() {
