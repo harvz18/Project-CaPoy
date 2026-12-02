@@ -86,6 +86,7 @@ import { isMarketplaceVerified, verificationRequiredMessage } from "../domain/ve
 import { normalizePhilippineMobileNumber, phoneVerificationErrorMessage } from "../domain/phoneVerification";
 import { claimSmsRegistrationVerification } from "../services/trustedApi";
 import { acceptTaskerApplication } from "../services/taskAcceptanceService";
+import { confirmTaskFinished } from "../services/taskCompletionService";
 import {
   acknowledgeCashPaymentReceived,
   CashPinIssueResult,
@@ -719,6 +720,11 @@ export function AppProvider({ children }: PropsWithChildren) {
       if (status === "Accepted") {
         if (!nextWorkerId) throw new Error("Choose an active applicant before accepting a worker.");
         await acceptTaskerApplication(taskId, nextWorkerId);
+        return;
+      }
+
+      if (status === "Finished") {
+        await confirmTaskFinished(taskId);
         return;
       }
 

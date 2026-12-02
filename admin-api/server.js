@@ -1105,6 +1105,79 @@ async function acceptTaskApplication({ request, db, claims }) {
 }
 
 /**
+ * Completion releases the worker and records the task outcome as one trusted,
+ * idempotent transaction.  It deliberately does not inspect platform-fee
+ * status: service-fee review is an employer obligation and never blocks work
+ * already performed by the assigned worker.
+ */
+async function finishTask({ request, db, claims }) {
+  const taskId = requiredBodyString(request, "taskId");
+  const finishedAt = nowIso();
+
+  await db.runTransaction(async (transaction) => {
+    const taskRef = db.collection("tasks").doc(taskId);
+    const paymentRef = db.collection("payments").doc(taskId);
+    const clientRef = db.collection("users").doc(claims.uid);
+    const [taskSnapshot, paymentSnapshot, clientSnapshot] = await Promise.all([
+      transaction.get(taskRef), transaction.get(paymentRef), transaction.get(clientRef)
+    ]);
+    if (!taskSnapshot.exists || !paymentSnapshot.exists) throw new ApiError(404, "Task or payment record was not found.");
+    const task = { id: taskSnapshot.id, ...taskSnapshot.data() };
+    const payment = paymentSnapshot.data();
+    const client = clientSnapshot.exists ? clientSnapshot.data() : undefined;
+    if (!client || client.role !== "client" || task.clientId !== claims.uid) {
+      throw new ApiError(403, "Only the employer who posted this task can confirm completion.");
+    }
+    if (!task.workerId) throw new ApiError(409, "This task has no assigned worker.");
+    if (task.status === "Finished") return;
+    if (task.status !== "Pending Approval") throw new ApiError(409, "Only a task awaiting employer approval can be confirmed finished.");
+    if (task.paymentStatus !== "Verified" || payment.paymentStatus !== "Verified") {
+      throw new ApiError(409, "Confirm the worker's payment before finishing this task.");
+    }
+
+    const workerRef = db.collection("users").doc(task.workerId);
+    const workerSnapshot = await transaction.get(workerRef);
+    if (!workerSnapshot.exists || workerSnapshot.data().role !== "worker") {
+      throw new ApiError(409, "The assigned worker profile is unavailable.");
+    }
+    const worker = workerSnapshot.data();
+    const releaseWorker = !worker.activeTaskId || worker.activeTaskId === taskId;
+    const workerUpdates = { completedTasks: FieldValue.increment(1), updatedAt: finishedAt };
+    const profileUpdates = { completedTasks: FieldValue.increment(1), updatedAt: finishedAt };
+    if (releaseWorker) {
+      Object.assign(workerUpdates, {
+        availabilityStatus: "Available", availability: "Available", activeTaskId: FieldValue.delete()
+      });
+      Object.assign(profileUpdates, { availabilityStatus: "Available", availability: "Available" });
+    }
+
+    transaction.update(taskRef, { status: "Finished", finishedAt, updatedAt: finishedAt });
+    transaction.update(workerRef, workerUpdates);
+    transaction.set(db.collection("workerProfiles").doc(task.workerId), {
+      userId: task.workerId, ...profileUpdates
+    }, { merge: true });
+    transaction.set(db.collection("publicProfiles").doc(task.workerId), profileUpdates, { merge: true });
+    transaction.set(db.collection("notifications").doc(`${taskId}_finished_${task.workerId}`), {
+      userId: task.workerId,
+      taskId,
+      createdBy: claims.uid,
+      notificationType: "Task completed",
+      message: `${task.title} was confirmed as finished.`,
+      readStatus: false,
+      createdAt: finishedAt
+    });
+    writeAudit(transaction, db, {
+      actorId: claims.uid,
+      action: "finish_task",
+      targetType: "task",
+      targetId: taskId,
+      metadata: { workerId: task.workerId, releaseWorker }
+    });
+  });
+  return { ok: true, status: "Finished" };
+}
+
+/**
  * This is the pre-acceptance hand-off used by the employer's Accept button.
  * Receipt persistence and acceptance deliberately remain separate trusted
  * transactions: a receipt must survive a later availability conflict, while
@@ -2122,6 +2195,7 @@ function createServer() {
   app.post("/api/tasks/prepare-acceptance-fee", route("user", preparePlatformFeeForAcceptance));
   app.post("/api/tasks/submit-fee-and-accept", route("user", submitPlatformFeeAndAccept));
   app.post("/api/tasks/accept-application", route("user", acceptTaskApplication));
+  app.post("/api/tasks/finish", route("user", finishTask));
   app.post("/api/verification/submit", route("user", submitVerificationRequest));
   app.post("/api/verification/progress/refresh", route("user", refreshVerificationProgress));
   app.post("/api/verification/complete-missing", route("user", submitMissingVerificationDocuments));
