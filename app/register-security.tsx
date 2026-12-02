@@ -24,8 +24,8 @@ export default function RegistrationSecurityScreen() {
 
   useEffect(() => {
     const addressComplete = draft.addressDetails.regionCode && draft.addressDetails.cityMunicipalityCode && draft.addressDetails.barangayCode;
-    if (!draft.phoneVerified || !draft.phoneVerificationId) router.replace("/register-phone");
-    else if (!addressComplete) router.replace("/register-address");
+    if (!draft.phoneVerified || !draft.phoneVerificationId) router.replace("/register-phone" as Href);
+    else if (!addressComplete) router.replace("/register-address" as Href);
   }, [draft.addressDetails.barangayCode, draft.addressDetails.cityMunicipalityCode, draft.addressDetails.regionCode, draft.phoneVerificationId, draft.phoneVerified, router]);
 
   async function createAccount() {

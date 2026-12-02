@@ -75,7 +75,7 @@ export default function LoginScreen() {
     clearError();
     try {
       await startPhoneLogin(normalized);
-      router.push({ pathname: "/login-otp", params: { phone: normalized } });
+      router.push({ pathname: "/login-otp", params: { phone: normalized } } as never);
     } catch (requestError) {
       setSubmitError(phoneVerificationErrorMessage(requestError));
     } finally {

@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { Href, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -14,7 +14,7 @@ export default function RegistrationAddressScreen() {
   const addressComplete = Boolean(draft.addressDetails.regionCode && draft.addressDetails.cityMunicipalityCode && draft.addressDetails.barangayCode);
 
   useEffect(() => {
-    if (!draft.phoneVerified || !draft.phoneVerificationId) router.replace(draft.fullName.trim() ? "/register-phone" : "/register");
+    if (!draft.phoneVerified || !draft.phoneVerificationId) router.replace((draft.fullName.trim() ? "/register-phone" : "/register") as Href);
   }, [draft.fullName, draft.phoneVerificationId, draft.phoneVerified, router]);
 
   function updateAddress(updates: Partial<typeof draft.addressDetails>) {
@@ -24,7 +24,7 @@ export default function RegistrationAddressScreen() {
   function continueRegistration() {
     setAttempted(true);
     if (!addressComplete) return;
-    router.push("/register-security");
+    router.push("/register-security" as Href);
   }
 
   return (

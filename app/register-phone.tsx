@@ -1,5 +1,5 @@
 import Feather from "@expo/vector-icons/Feather";
-import { useRouter } from "expo-router";
+import { Href, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -61,7 +61,7 @@ export default function RegistrationPhoneScreen() {
     try {
       await checkSmsRegistrationVerification(draft.phoneVerificationId, code);
       update({ phoneVerified: true });
-      router.replace("/register-address");
+      router.replace("/register-address" as Href);
     } catch (verificationError) {
       setError(phoneVerificationErrorMessage(verificationError));
     } finally {
