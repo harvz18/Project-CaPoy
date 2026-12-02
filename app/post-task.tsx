@@ -633,7 +633,16 @@ export default function PostTaskScreen() {
       <ScrollView
         ref={formScrollRef}
         contentContainerStyle={[styles.content, { paddingBottom: 20 }]}
-        onScrollBeginDrag={() => { setCategoryOpen(false); setCapabilityPickerOpen(false); setDurationOpen(false); }}
+        // The capability picker owns vertical gestures while open. Leaving the
+        // form scroll enabled lets the parent intercept the drag on Android
+        // and immediately unmount the picker before its list can scroll.
+        nestedScrollEnabled
+        scrollEnabled={!capabilityPickerOpen}
+        onScrollBeginDrag={() => {
+          if (capabilityPickerOpen) return;
+          setCategoryOpen(false);
+          setDurationOpen(false);
+        }}
         showsVerticalScrollIndicator={false}
       >
         <View>

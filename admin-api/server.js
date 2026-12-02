@@ -1,5 +1,5 @@
 const express = require("express");
-const { createHash } = require("node:crypto");
+const { createHash, randomBytes, timingSafeEqual } = require("node:crypto");
 const { cert, getApps, initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { FieldValue, getFirestore } = require("firebase-admin/firestore");
@@ -830,6 +830,92 @@ async function completeVonagePhoneLogin({ request, db }) {
   return { customToken: await services().auth.createCustomToken(session.userId) };
 }
 
+function passwordResetGrantHash(grant) {
+  return createHash("sha256").update(grant).digest("hex");
+}
+
+function validPasswordResetGrant(suppliedGrant, expectedHash) {
+  if (!suppliedGrant || !expectedHash) return false;
+  const supplied = Buffer.from(passwordResetGrantHash(suppliedGrant), "hex");
+  const expected = Buffer.from(expectedHash, "hex");
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+}
+
+/**
+ * Starts a password-reset code request for a previously verified mobile
+ * number. The response is intentionally the same for unknown, disabled, and
+ * eligible numbers so this endpoint cannot be used to discover accounts.
+ */
+async function startVonagePasswordReset({ request, db }) {
+  allowPhoneLoginAttempt(request);
+  const phoneNumber = normalizePhilippineMobileNumber(requiredBodyString(request, "phoneNumber"));
+  if (!phoneNumber) throw new ApiError(400, "Enter a Philippine mobile number as 09XXXXXXXXX or +639XXXXXXXXX.");
+
+  const profile = await eligiblePhoneLoginProfile(db, phoneNumber);
+  if (!profile) {
+    const requestId = randomBytes(24).toString("base64url");
+    await writePhoneOtpSession(db, { requestId, kind: "password-reset", phoneNumber });
+    return { requestId };
+  }
+
+  const requestId = await startVonageVerification(phoneNumber);
+  await writePhoneOtpSession(db, { requestId, kind: "password-reset", userId: profile.id, phoneNumber });
+  return { requestId };
+}
+
+/** Verifies the SMS code and returns an opaque, one-time password-reset grant. */
+async function completeVonagePasswordResetVerification({ request, db }) {
+  const requestId = requiredBodyString(request, "requestId");
+  const code = requiredBodyString(request, "code");
+  if (!/^\d{6}$/.test(code)) throw new ApiError(400, "Enter the complete six-digit verification code.");
+  const { snapshot, session } = await pendingPhoneOtpSession(db, requestId, "password-reset");
+  const profile = session.userId ? await eligiblePhoneLoginProfile(db, session.phoneNumber) : undefined;
+  if (!profile || profile.id !== session.userId) {
+    throw new ApiError(400, "That verification code is invalid or expired. Request a new code and try again.");
+  }
+  await checkVonageVerification(requestId, code);
+  const resetToken = randomBytes(32).toString("base64url");
+  await snapshot.ref.update({
+    status: "verified",
+    verifiedAt: nowIso(),
+    passwordResetGrantHash: passwordResetGrantHash(resetToken)
+  });
+  return { requestId, resetToken };
+}
+
+/** Applies a new Firebase Authentication password using a verified one-time grant. */
+async function completePasswordReset({ request, db }) {
+  const requestId = requiredBodyString(request, "requestId");
+  const resetToken = requiredBodyString(request, "resetToken");
+  // Passwords are intentionally not trimmed or normalized. The exact value
+  // chosen by the account holder is passed only to Firebase Authentication.
+  const password = requiredBodyRawString(request, "password");
+  if (password.length < 6) throw new ApiError(400, "Password must be at least 6 characters.");
+  if (password.length > 4096) throw new ApiError(400, "Password is too long.");
+
+  const sessionRef = db.collection(phoneOtpSessionCollection).doc(requestId);
+  const sessionSnapshot = await sessionRef.get();
+  const session = sessionSnapshot.data();
+  if (!sessionSnapshot.exists || session.kind !== "password-reset" || session.status !== "verified"
+    || new Date(session.expiresAt).getTime() <= Date.now()
+    || !validPasswordResetGrant(resetToken, session.passwordResetGrantHash)) {
+    throw new ApiError(400, "This password-reset request has expired. Request a new code and try again.");
+  }
+  const profile = await eligiblePhoneLoginProfile(db, session.phoneNumber);
+  if (!profile || profile.id !== session.userId) {
+    throw new ApiError(400, "This password-reset request is no longer valid. Request a new code and try again.");
+  }
+
+  await services().auth.updateUser(session.userId, { password });
+  await services().auth.revokeRefreshTokens(session.userId);
+  await sessionRef.update({
+    status: "completed",
+    completedAt: nowIso(),
+    passwordResetGrantHash: FieldValue.delete()
+  });
+  return { ok: true };
+}
+
 async function startVonageProfilePhoneVerification({ request, db, claims }) {
   allowPhoneLoginAttempt(request);
   const phoneNumber = normalizePhilippineMobileNumber(requiredBodyString(request, "phoneNumber"));
@@ -952,6 +1038,14 @@ function requiredBodyString(request, fieldName) {
     throw new ApiError(400, `${fieldName} is required.`);
   }
   return value.trim();
+}
+
+function requiredBodyRawString(request, fieldName) {
+  const value = request.body?.[fieldName];
+  if (typeof value !== "string" || !value.trim()) {
+    throw new ApiError(400, `${fieldName} is required.`);
+  }
+  return value;
 }
 
 function optionalBodyString(request, fieldName) {
@@ -2275,6 +2369,27 @@ function createServer() {
   app.post("/api/vonage-otp/login/check", async (request, response, next) => {
     try {
       response.json(await completeVonagePhoneLogin({ request, db: services().db }));
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.post("/api/vonage-otp/password-reset/start", async (request, response, next) => {
+    try {
+      response.json(await startVonagePasswordReset({ request, db: services().db }));
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.post("/api/vonage-otp/password-reset/check", async (request, response, next) => {
+    try {
+      response.json(await completeVonagePasswordResetVerification({ request, db: services().db }));
+    } catch (error) {
+      next(error);
+    }
+  });
+  app.post("/api/vonage-otp/password-reset/complete", async (request, response, next) => {
+    try {
+      response.json(await completePasswordReset({ request, db: services().db }));
     } catch (error) {
       next(error);
     }

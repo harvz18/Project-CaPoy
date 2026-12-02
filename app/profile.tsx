@@ -204,13 +204,13 @@ export default function ProfileScreen() {
                 <Text numberOfLines={2} style={styles.profileName}>{currentUser.fullName || "TaskLink User"}</Text>
                 {verified ? <Feather accessibilityLabel="Identity verified" color={colors.success} name="check-circle" size={17} /> : null}
               </View>
-              <Text style={styles.roleLine}>{isWorker ? "Tasker" : "Employer"}{availability ? ` Â· ${availability}` : ""}</Text>
+              <Text style={styles.roleLine}>{isWorker ? "Tasker" : "Employer"}{availability ? ` · ${availability}` : ""}</Text>
               <View style={styles.ratingLine}>
                 {averageRating !== undefined ? <>
                   <Feather accessibilityElementsHidden color="#D99A00" name="star" size={14} />
                   <Text style={styles.ratingText}>{averageRating.toFixed(1)} ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})</Text>
                 </> : <Text style={styles.mutedText}>No reviews yet</Text>}
-                {completedJobs !== undefined ? <Text style={styles.ratingText}> Â· {completedJobs} completed {completedJobs === 1 ? "job" : "jobs"}</Text> : null}
+                {completedJobs !== undefined ? <Text style={styles.ratingText}> · {completedJobs} completed {completedJobs === 1 ? "job" : "jobs"}</Text> : null}
               </View>
             </View>
           </View>

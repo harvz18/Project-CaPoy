@@ -43,11 +43,30 @@
 .metric { min-height: 132px; }
 .analytics-filters { justify-content: flex-end; }
 .mini-bars { height: 230px; display: flex; align-items: end; gap: 9px; padding: 12px 2px 0; border-bottom: 1px solid #d9e5e7; }
-.mini-bar-item { flex: 1; min-width: 22px; height: 100%; display: grid; grid-template-rows: 20px 1fr 20px; align-items: end; text-align: center; color: #667085; font-size: 10px; }
+.mini-bars.dense { gap: 3px; }
+.mini-bar-item { flex: 1; min-width: 0; height: 100%; display: grid; grid-template-rows: 20px 1fr 20px; align-items: end; text-align: center; color: #667085; font-size: 10px; }
+.mini-bars.dense .mini-bar-item { grid-template-rows: 0 1fr 20px; }
 .mini-bar-value { min-height: 17px; color: #004d49; font-weight: 800; }
 .mini-bar-track { height: 100%; display: flex; align-items: end; justify-content: center; }
 .mini-bar-track i { display: block; width: min(28px, 76%); border-radius: 5px 5px 0 0; background: #159b74; }
 .mini-bar-item small { overflow: hidden; padding-top: 5px; text-overflow: ellipsis; white-space: nowrap; }
+.mini-bars.dense .mini-bar-item small { font-size: 9px; }
+.operations-line-chart { min-width: 0; }
+.line-chart-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; color: #475467; font-size: 12px; font-weight: 700; }
+.line-chart-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.line-chart-legend-item i { width: 18px; height: 3px; border-radius: 99px; }
+.line-chart-legend-item.tasks i { background: #d99a00; }
+.line-chart-legend-item.revenue i { background: #0f9488; }
+.line-chart-svg { display: block; width: 100%; height: 250px; overflow: visible; }
+.line-chart-grid { stroke: #d9e5e7; stroke-dasharray: 4 4; }
+.line-chart-axis { fill: #667085; font-size: 11px; font-weight: 700; }
+.line-chart-series { stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.line-chart-series.tasks { stroke: #d99a00; }
+.line-chart-series.revenue { stroke: #0f9488; }
+.line-chart-point.tasks { fill: #d99a00; }
+.line-chart-point.revenue { fill: #0f9488; }
+.line-chart-date { font-size: 10px; }
+@media (max-width: 560px) { .line-chart-svg { height: 220px; } .line-chart-axis { font-size: 10px; } }
 .horizontal-bars { display: grid; gap: 14px; }
 .horizontal-bar { display: grid; grid-template-columns: minmax(90px, 1fr) 2fr 34px; align-items: center; gap: 10px; font-size: 12px; color: #475467; }
 .horizontal-bar > div { height: 9px; overflow: hidden; border-radius: 99px; background: #e0f8f2; }

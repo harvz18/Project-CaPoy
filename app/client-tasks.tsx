@@ -3,7 +3,7 @@ import { BlurTargetView } from "expo-blur";
 import { Href, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentRef } from "react";
-import { FlatList, Pressable, StyleSheet, View } from "react-native";
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppText as Text, AppTextInput as TextInput } from "../src/components/AppText";
 import { BOTTOM_NAV_MIN_HEIGHT } from "../src/components/AnimatedBottomNav";
@@ -110,7 +110,14 @@ export default function ClientTasksScreen() {
                 {attentionItems.length ? (
                   <View style={styles.section}>
                     <Text style={styles.sectionTitle} variant="sectionTitleSmall">Needs attention</Text>
-                    <View style={styles.attentionList}>
+                    <ScrollView
+                      contentContainerStyle={styles.attentionListContent}
+                      keyboardShouldPersistTaps="handled"
+                      nestedScrollEnabled
+                      scrollEnabled={attentionItems.length > 2}
+                      showsVerticalScrollIndicator={attentionItems.length > 2}
+                      style={styles.attentionList}
+                    >
                       {attentionItems.map(({ task, label, icon }) => (
                         <Pressable
                           accessibilityLabel={`${task.title}. ${label}`}
@@ -127,7 +134,7 @@ export default function ClientTasksScreen() {
                           <Feather accessibilityElementsHidden color={palette.subtle} name="chevron-right" size={20} />
                         </Pressable>
                       ))}
-                    </View>
+                    </ScrollView>
                   </View>
                 ) : null}
 
@@ -304,8 +311,11 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   sectionTitle: { color: palette.text },
   sectionCount: { color: palette.subtle },
-  attentionList: { gap: 8 },
-  attentionRow: { minHeight: 64, padding: 12, flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: "#FDE68A", borderRadius: 14, backgroundColor: "#FFFBEB" },
+  // At most two attention rows are visible; additional entries scroll inside
+  // this compact panel rather than pushing the employer's task list down.
+  attentionList: { maxHeight: 160 },
+  attentionListContent: { gap: 8 },
+  attentionRow: { minHeight: 76, padding: 12, flexDirection: "row", alignItems: "center", gap: 10, borderWidth: 1, borderColor: "#FDE68A", borderRadius: 14, backgroundColor: "#FFFBEB" },
   attentionIcon: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", backgroundColor: "#FEF3C7" },
   attentionTitle: { color: palette.text },
   attentionText: { color: palette.muted, marginTop: 2 },

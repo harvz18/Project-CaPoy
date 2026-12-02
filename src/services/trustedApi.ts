@@ -61,6 +61,19 @@ export function checkSmsPhoneLogin<T>(requestId: string, code: string) {
   return publicRequest<T>("/api/vonage-otp/login/check", { requestId, code });
 }
 
+/** Password recovery uses a verified mobile number and an opaque one-time grant. */
+export function startSmsPasswordReset<T>(phoneNumber: string) {
+  return publicRequest<T>("/api/vonage-otp/password-reset/start", { phoneNumber });
+}
+
+export function checkSmsPasswordReset<T>(requestId: string, code: string) {
+  return publicRequest<T>("/api/vonage-otp/password-reset/check", { requestId, code });
+}
+
+export function completeSmsPasswordReset<T>(requestId: string, resetToken: string, password: string) {
+  return publicRequest<T>("/api/vonage-otp/password-reset/complete", { requestId, resetToken, password });
+}
+
 export function startSmsRegistrationVerification<T>(phoneNumber: string) {
   return publicRequest<T>("/api/vonage-otp/registration/start", { phoneNumber });
 }
