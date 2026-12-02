@@ -409,10 +409,10 @@ function assertCashPaymentParticipants(task, payment, claims, actor) {
     throw new ApiError(403, "Only the employer who posted this task can confirm paying cash.");
   }
   if (actor === "worker" && (task.workerId !== claims.uid || payment.workerId !== claims.uid)) {
-    throw new ApiError(403, "Only the assigned tasker can confirm receiving cash.");
+    throw new ApiError(403, "Only the assigned worker can confirm receiving cash.");
   }
   if (!task.workerId || !payment.workerId || task.workerId !== payment.workerId) {
-    throw new ApiError(409, "This task does not have a valid assigned tasker payment record.");
+    throw new ApiError(409, "This task does not have a valid assigned worker payment record.");
   }
 }
 
@@ -518,7 +518,7 @@ async function acknowledgeCashPaymentReceived({ request, db, claims }) {
       taskId,
       createdBy: claims.uid,
       notificationType: "Cash confirmation PIN ready",
-      message: `The tasker is ready to confirm the cash payment for ${task.title || "this task"}. Ask them for the 4-digit confirmation PIN.`,
+      message: `The worker is ready to confirm the cash payment for ${task.title || "this task"}. Ask them for the 4-digit confirmation PIN.`,
       readStatus: false,
       createdAt: now.toISOString()
     }, { merge: true });
@@ -537,7 +537,7 @@ async function acknowledgeCashPaymentReceived({ request, db, claims }) {
 async function verifyCashPaymentPin({ request, db, claims }) {
   const taskId = requiredBodyString(request, "taskId");
   const pin = requiredBodyString(request, "pin");
-  if (!/^\d{4}$/.test(pin)) throw new ApiError(400, "Enter the four-digit confirmation PIN from the tasker.");
+  if (!/^\d{4}$/.test(pin)) throw new ApiError(400, "Enter the four-digit confirmation PIN from the worker.");
   const secret = cashPinSecret();
   const taskRef = db.collection("tasks").doc(taskId);
   const paymentRef = db.collection("payments").doc(taskId);
@@ -562,7 +562,7 @@ async function verifyCashPaymentPin({ request, db, claims }) {
       });
       failureMessage = payment.cashPinLockedAt
         ? "This cash confirmation PIN has been locked after too many attempts."
-        : "This cash confirmation PIN has expired. Ask the tasker to generate a new one.";
+        : "This cash confirmation PIN has expired. Ask the worker to generate a new one.";
       return;
     }
     const matches = payment.cashPinEmployerId === task.clientId
@@ -1077,7 +1077,7 @@ function assertAcceptableApplication({ clientId, client, match, task, worker, wo
   if (!client || client.role !== "client" || task.clientId !== clientId) {
     throw new ApiError(403, "Only the employer who posted this task can accept an applicant.");
   }
-  if (!worker || worker.role !== "worker") throw new ApiError(404, "Tasker profile not found.");
+  if (!worker || worker.role !== "worker") throw new ApiError(404, "Worker profile not found.");
   if (task.status !== "Applied" || task.workerId || !task.applicantIds?.includes(workerId)
     || !match || match.workerId !== workerId || match.acceptanceStatus !== "Applied") {
     throw new ApiError(409, "This application is no longer available for acceptance.");
@@ -1138,7 +1138,7 @@ async function preparePlatformFeeForAcceptance({ request, db, claims }) {
     transaction.update(db.collection("users").doc(claims.uid), { unsettledPlatformFeeCount: FieldValue.increment(1) });
     transaction.set(db.collection("notifications").doc(`${taskId}_platform-fee-payable_${claims.uid}`), {
       userId: claims.uid, taskId, createdBy: claims.uid, notificationType: "TASKLINK service fee payable",
-      message: `Submit the TASKLINK service-fee receipt for ${task.title || "this task"} before accepting the selected tasker.`,
+      message: `Submit the TASKLINK service-fee receipt for ${task.title || "this task"} before accepting the selected worker.`,
       readStatus: false, createdAt: preparedAt
     }, { merge: true });
     writeAudit(transaction, db, { actorId: claims.uid, action: "create_platform_fee_obligation", targetType: "payment", targetId: taskId, metadata: { feeCentavos: fee.feeCentavos, workerId, workerWageCentavos: fee.workerWageCentavos, rateBasisPoints: fee.rateBasisPoints } });
@@ -1167,7 +1167,7 @@ async function getTaskerScheduleAvailability({ request, db, claims }) {
     assignmentsSnapshot.docs.map((document) => ({ id: document.id, ...document.data() })), task, taskId
   );
   return conflict
-    ? { eligible: false, message: "This tasker's confirmed schedule overlaps this task." }
+    ? { eligible: false, message: "This worker's confirmed schedule overlaps this task." }
     : { eligible: true, message: "Available for this task's schedule." };
 }
 
@@ -1205,7 +1205,7 @@ async function acceptTaskApplication({ request, db, claims }) {
     assertAcceptableApplication({ clientId: claims.uid, client, match, task, worker, workerId });
     const assignments = assignmentsSnapshot.docs.map((document) => ({ id: document.id, ...document.data() }));
     if (findConflictingAssignment(assignments, task, taskId)) {
-      throw new ApiError(409, "This tasker's confirmed schedule overlaps this task.");
+      throw new ApiError(409, "This worker's confirmed schedule overlaps this task.");
     }
     const agreedAmount = agreedAmountForApplication(task, match);
     const revenueConfig = revenueConfigSnapshot.exists ? revenueConfigSnapshot.data() : undefined;
@@ -1213,10 +1213,10 @@ async function acceptTaskApplication({ request, db, claims }) {
       const fee = feeSnapshot.data();
       assertFeeMatchesCandidate(fee, workerId, agreedAmount);
       if (!isPlatformFeeReadyForAcceptance(fee.status)) {
-        throw new ApiError(409, "Submit the TASKLINK service-fee receipt before accepting this tasker.");
+        throw new ApiError(409, "Submit the TASKLINK service-fee receipt before accepting this worker.");
       }
     } else if (shouldCreatePlatformFeeForSelection({ task, config: revenueConfig, hasExistingFee: false })) {
-      throw new ApiError(409, "Prepare and submit the TASKLINK service fee before accepting this tasker.");
+      throw new ApiError(409, "Prepare and submit the TASKLINK service fee before accepting this worker.");
     }
     transaction.update(taskRef, {
       status: "Accepted", workerId, applicantIds: [workerId], selectedMatchId: matchRef.id,
@@ -1230,7 +1230,7 @@ async function acceptTaskApplication({ request, db, claims }) {
       transaction.update(document.ref, { acceptanceStatus: "Rejected", rejectedAt: acceptedAt, updatedAt: acceptedAt });
       transaction.set(db.collection("notifications").doc(`${taskId}_rejected_${candidate.workerId}`), {
         userId: candidate.workerId, taskId, createdBy: claims.uid, notificationType: "Application update",
-        message: `Another tasker was selected for ${task.title}.`, readStatus: false, createdAt: acceptedAt
+        message: `Another worker was selected for ${task.title}.`, readStatus: false, createdAt: acceptedAt
       });
     });
     transaction.set(db.collection("notifications").doc(`${taskId}_accepted_${workerId}`), {
@@ -1346,7 +1346,7 @@ async function submitPlatformFeeAndAccept({ request, db, claims }) {
     // transaction before changing the status to submitted_for_review.
     await submitPlatformFee({ request, db, claims });
   } else if (!isPlatformFeeReadyForAcceptance(fee.status)) {
-    throw new ApiError(409, "This TASKLINK service-fee payment cannot be used to accept a tasker.");
+    throw new ApiError(409, "This TASKLINK service-fee payment cannot be used to accept a worker.");
   }
 
   try {
@@ -1438,7 +1438,7 @@ async function submitVerificationRequest({ request, db, claims }) {
     const [userSnapshot, previousSnapshot] = await Promise.all([transaction.get(userRef), transaction.get(verificationRef)]);
     if (!userSnapshot.exists) throw new ApiError(404, "User account was not found.");
     const user = userSnapshot.data();
-    if (!new Set(["worker", "client"]).has(user.role)) throw new ApiError(409, "Only employer and tasker accounts can submit verification documents.");
+    if (!new Set(["worker", "client"]).has(user.role)) throw new ApiError(409, "Only employer and worker accounts can submit verification documents.");
     if (isIdentityLocked(user)) throw new ApiError(409, "Approved accounts can only submit documents that were previously missing.");
     const previous = previousSnapshot.exists ? previousSnapshot.data() : undefined;
     const submittedPaths = Object.fromEntries(DOCUMENT_KINDS.map((kind) => [
@@ -1502,7 +1502,7 @@ async function refreshVerificationProgress({ db, claims }) {
     const [userSnapshot, verificationSnapshot] = await Promise.all([transaction.get(userRef), transaction.get(requestRef)]);
     if (!userSnapshot.exists) throw new ApiError(404, "User account was not found.");
     const user = userSnapshot.data();
-    if (!new Set(["worker", "client"]).has(user.role)) throw new ApiError(409, "Only employer and tasker accounts have verification progress.");
+    if (!new Set(["worker", "client"]).has(user.role)) throw new ApiError(409, "Only employer and worker accounts have verification progress.");
     const progress = calculateVerificationProgress(user, verificationSnapshot.exists ? verificationSnapshot.data() : undefined);
     const progressFields = verificationProfileFields(progress);
     transaction.update(userRef, { ...progressFields, updatedAt: now });
@@ -1864,7 +1864,7 @@ async function reviewVerification({ request, db, claims }) {
     }
     const user = userSnapshot.data();
     if (!new Set(["worker", "client"]).has(user.role)) {
-      throw new ApiError(409, "Only employer and tasker accounts can be verified.");
+      throw new ApiError(409, "Only employer and worker accounts can be verified.");
     }
     const verification = verificationSnapshot.data();
     const hasAllRequiredDocuments = (await Promise.all([
@@ -1948,7 +1948,7 @@ async function reviewVerificationDocument({ request, db, claims }) {
     if (!verificationSnapshot.exists || !userSnapshot.exists) throw new ApiError(404, "Verification request or user account was not found.");
     const verification = verificationSnapshot.data();
     const user = userSnapshot.data();
-    if (!new Set(["worker", "client"]).has(user.role)) throw new ApiError(409, "Only employer and tasker accounts can be verified.");
+    if (!new Set(["worker", "client"]).has(user.role)) throw new ApiError(409, "Only employer and worker accounts can be verified.");
     if (verification.status !== "Pending Verification") throw new ApiError(409, "This verification request is not awaiting review.");
     const path = verification[requestFieldByKind[kind]];
     if (!await hasStoredVerificationDocument(transaction, db, userId, path, kind)) throw new ApiError(409, "This document is missing or its private upload is incomplete.");
@@ -2118,7 +2118,7 @@ async function deleteDemoUser({ request, db, claims }) {
   ]);
   if (!userSnapshot.exists) throw new ApiError(404, "User account was not found.");
   const user = userSnapshot.data();
-  if (!["client", "worker"].includes(user.role)) throw new ApiError(403, "Only standard employer and tasker accounts can be deleted.");
+  if (!["client", "worker"].includes(user.role)) throw new ApiError(403, "Only standard employer and worker accounts can be deleted.");
   if (authUser.customClaims?.admin === true || authUser.customClaims?.superadmin === true) {
     throw new ApiError(403, "Administrator accounts cannot be deleted from this tool.");
   }
@@ -2191,7 +2191,7 @@ async function resetDemoUser({ request, db, claims }) {
   ]);
   if (!userSnapshot.exists) throw new ApiError(404, "User account was not found.");
   const user = userSnapshot.data();
-  if (!["client", "worker"].includes(user.role)) throw new ApiError(403, "Only standard employer and tasker accounts can be reset.");
+  if (!["client", "worker"].includes(user.role)) throw new ApiError(403, "Only standard employer and worker accounts can be reset.");
   if (authUser.customClaims?.admin === true || authUser.customClaims?.superadmin === true) {
     throw new ApiError(403, "Administrator accounts cannot be reset from this tool.");
   }

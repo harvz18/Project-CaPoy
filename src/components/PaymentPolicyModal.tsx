@@ -11,35 +11,35 @@ const sections = [
   {
     title: "1. Payment roles",
     paragraphs: [
-      "TaskLink connects employers with taskers. It does not hold, transfer, or release tasker wages.",
-      "The employer pays the tasker's full agreed wage directly. Any separate TASKLINK service fee is paid by the employer and is never deducted from the tasker's wage."
+      "TaskLink connects employers with workers. It does not hold, transfer, or release worker wages.",
+      "The employer pays the worker's full agreed wage directly. Any separate TASKLINK service fee is paid by the employer and is never deducted from the worker's wage."
     ]
   },
   {
     title: "2. TASKLINK service fee",
     paragraphs: [
-      "A service-fee obligation is created when an employer selects a tasker. The displayed fee is tied to that task, selected tasker, and agreed wage.",
+      "A service-fee obligation is created when an employer selects a worker. The displayed fee is tied to that task, selected worker, and agreed wage.",
       "The employer sends the exact displayed amount to TASKLINK's authorized GCash destination and uploads a genuine, complete receipt. The receipt is the primary evidence; a separate GCash reference number is not required."
     ]
   },
   {
     title: "3. Review and posting access",
     paragraphs: [
-      "A submitted service-fee receipt is reviewed by an authorized Superadmin. Submission permits the employer to accept the selected tasker while review continues.",
-      "Service-fee review does not stop an assigned tasker from starting, doing, or completing work. An employer with an unsettled fee may be unable to post another task until it is resolved."
+      "A submitted service-fee receipt is reviewed by an authorized Superadmin. Submission permits the employer to accept the selected worker while review continues.",
+      "Service-fee review does not stop an assigned worker from starting, doing, or completing work. An employer with an unsettled fee may be unable to post another task until it is resolved."
     ]
   },
   {
-    title: "4. Direct tasker payment",
+    title: "4. Direct worker payment",
     paragraphs: [
-      "For cash, the employer pays the tasker directly. The tasker confirms only after receiving and counting the full amount, then shares the short-lived confirmation PIN with the employer to complete the acknowledgement.",
-      "For GCash, the employer sends the agreed wage directly to the tasker's receiving details, marks it sent, and the tasker confirms after checking their own GCash account."
+      "For cash, the employer pays the worker directly. The worker confirms only after receiving and counting the full amount, then shares the short-lived confirmation PIN with the employer to complete the acknowledgement.",
+      "For GCash, the employer sends the agreed wage directly to the worker's receiving details, marks it sent, and the worker confirms after checking their own GCash account."
     ]
   },
   {
     title: "5. Completion and disputes",
     paragraphs: [
-      "An employer can confirm a task as finished only after the tasker marks work complete and the direct wage payment is verified. The service fee is separate from the tasker's wage.",
+      "An employer can confirm a task as finished only after the worker marks work complete and the direct wage payment is verified. The service fee is separate from the worker's wage.",
       "If there is a payment issue, use Report Safety or Conduct Issue and select Payment. A PIN or in-app acknowledgement does not by itself resolve a dispute."
     ]
   },
@@ -67,7 +67,7 @@ export function PaymentPolicyModal({ visible, onClose }: PaymentPolicyModalProps
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-            <Text style={styles.intro}>Please read these terms before making a payment, accepting a tasker, or confirming that a task is complete.</Text>
+            <Text style={styles.intro}>Please read these terms before making a payment, accepting a worker, or confirming that a task is complete.</Text>
             {sections.map((section) => (
               <View key={section.title} style={styles.section}>
                 <Text style={styles.sectionTitle}>{section.title}</Text>

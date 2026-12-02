@@ -692,7 +692,7 @@ export default function TaskStatusScreen() {
               {task.paymentMethod === "GCash link" ? (
                 <>
                   <Text style={styles.geoHint}>TaskLink does not process GCash payments. The employer pays the worker directly, then both participants confirm manually.</Text>
-                  <Text style={styles.geoHint}>This section is for the tasker’s full agreed wage. Any separate TASKLINK 5% service fee is shown independently below for the employer.</Text>
+                  <Text style={styles.geoHint}>This section is for the worker’s full agreed wage. Any separate TASKLINK 5% service fee is shown independently below for the employer.</Text>
                   {currentUser?.role === "client" ? (
                     <>
                       {task.status === "Pending Approval" && task.paymentStatus === "Pending" ? <Text style={styles.geoHint}>Review the worker's receiving details, then pay before confirming task completion. The details are private to assigned participants.</Text> : null}
@@ -728,13 +728,13 @@ export default function TaskStatusScreen() {
                 </>
               ) : (
                 <>
-                  <Text style={styles.geoHint}>Cash is paid directly to the tasker. TaskLink records both authenticated acknowledgements; it does not hold or transfer funds.</Text>
+                  <Text style={styles.geoHint}>Cash is paid directly to the worker. TaskLink records both authenticated acknowledgements; it does not hold or transfer funds.</Text>
                   <Text style={styles.geoHint}>If there is a payment disagreement, use Report Safety or Conduct Issue below and select Payment. PIN entry does not resolve a dispute by itself.</Text>
                   {currentUser?.role === "client" ? (
                     <>
                       {task.paymentStatus === "Pending" ? (
                         <>
-                          <Text style={styles.geoHint}>Hand the agreed amount to the tasker first, then confirm only after you have paid in full.</Text>
+                          <Text style={styles.geoHint}>Hand the agreed amount to the worker first, then confirm only after you have paid in full.</Text>
                           <Pressable accessibilityRole="button" disabled={actionLoading || task.status !== "Pending Approval"} onPress={handleMarkCashPaymentPaid} style={[styles.paymentButton, (actionLoading || task.status !== "Pending Approval") && styles.primaryActionDisabled]}>
                             <Text style={styles.paymentButtonText}>{actionLoading ? "Saving..." : "I Have Paid"}</Text>
                           </Pressable>
@@ -800,8 +800,8 @@ export default function TaskStatusScreen() {
                   <Text style={styles.paymentBadge}>{formatPlatformFeeStatus(platformFee.status)}</Text>
                 </View>
                 <View style={styles.platformFeeSummary}>
-                  <Text style={styles.platformFeeLabel}>Selected tasker</Text>
-                  <Text style={styles.platformFeeValue}>{selectedWorker?.fullName ?? "Assigned tasker"}</Text>
+                  <Text style={styles.platformFeeLabel}>Selected worker</Text>
+                  <Text style={styles.platformFeeValue}>{selectedWorker?.fullName ?? "Assigned worker"}</Text>
                   <Text style={styles.platformFeeLabel}>Final agreed wage</Text>
                   <Text style={styles.platformFeeValue}>₱{platformFee.workerWage}</Text>
                   <Text style={styles.platformFeeLabel}>TASKLINK service fee ({(platformFee.rateBasisPoints / 100).toFixed(2)}%)</Text>
@@ -829,7 +829,7 @@ export default function TaskStatusScreen() {
             {task.status === "Cancelled" ? (
               <View style={styles.cancellationRecord}>
                 <Text style={styles.cancellationRecordTitle}>Cancellation record</Text>
-                <Text style={styles.cancellationRecordText}>Cancelled by: {task.cancelledByRole === "worker" ? "Tasker" : "Employer"}</Text>
+                <Text style={styles.cancellationRecordText}>Cancelled by: {task.cancelledByRole === "worker" ? "Worker" : "Employer"}</Text>
                 <Text style={styles.cancellationRecordText}>Reason: {task.cancellationReason ?? "Not recorded"}</Text>
                 <Text style={styles.cancellationRecordText}>Payment status preserved: {task.paymentStatusAtCancellation ?? task.paymentStatus ?? "Pending"}</Text>
               </View>
@@ -839,7 +839,7 @@ export default function TaskStatusScreen() {
               <View style={styles.changeRequestPanel}>
                 <Text style={styles.changeRequestTitle}>Task changes awaiting review</Text>
                 <Text style={styles.changeRequestText}>
-                  The employer proposed changes to {summarizeTaskTermChanges(task.changeRequest.changedFields)}. The current agreed terms remain in effect until the tasker responds.
+                  The employer proposed changes to {summarizeTaskTermChanges(task.changeRequest.changedFields)}. The current agreed terms remain in effect until the worker responds.
                 </Text>
                 {assignedWorkerMustReviewChange ? (
                   <View style={styles.changeRequestActions}>
@@ -850,7 +850,7 @@ export default function TaskStatusScreen() {
                       <Text style={styles.changeAcceptText}>{actionLoading ? "Saving..." : "Accept changes"}</Text>
                     </Pressable>
                   </View>
-                ) : <Text style={styles.changeRequestHint}>The assigned tasker has been notified and must accept or decline before work starts.</Text>}
+                ) : <Text style={styles.changeRequestHint}>The assigned worker has been notified and must accept or decline before work starts.</Text>}
               </View>
             ) : null}
 
@@ -1056,7 +1056,7 @@ function getPrimaryAction(
     return paymentReady
       ? { label: "Confirm Finished", nextStatus: "Finished" as TaskStatus, enabled: true }
       : paymentStatus === "Submitted"
-        ? { label: "Waiting for Tasker Payment Confirmation", enabled: false }
+        ? { label: "Waiting for Worker Payment Confirmation", enabled: false }
         : { label: "Submit Payment First", enabled: false };
   }
 

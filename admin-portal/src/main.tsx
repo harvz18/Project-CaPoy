@@ -145,7 +145,7 @@ function errorText(error: unknown) {
     : "The request could not be completed.";
 }
 function roleLabel(role?: string) {
-  return role === "worker" ? "Tasker" : role === "client" ? "Employer" : "—";
+  return role === "worker" ? "Worker" : role === "client" ? "Employer" : "—";
 }
 function taskTitle(task?: Task) {
   return task?.title || "Untitled task";
@@ -789,7 +789,7 @@ function Dashboard({ scope }: { scope: Scope }) {
               icon={<Users />}
               onClick={() => navigate(`/${scope}/users?role=client`)}
             />
-            <Metric label="Taskers" value={counts.taskers} icon={<Users />} onClick={() => navigate(`/${scope}/users?role=worker`)} />
+            <Metric label="Workers" value={counts.taskers} icon={<Users />} onClick={() => navigate(`/${scope}/users?role=worker`)} />
             <Metric
               label="Total tasks"
               value={counts.tasks}
@@ -1007,7 +1007,7 @@ function AnalyticsPage({ kind }: { kind: "tasks" | "users" | "categories" }) {
   if (loading && !report) return <div className="page-stack"><SkeletonCards /></div>;
   if (error && !report) return <div className="page-stack"><ErrorState message={error} retry={reload} /></div>;
   if (!report) return null;
-  const content = kind === "tasks" ? <><section className="metric-grid"><Metric label="Posted" value={report.activity.posted} icon={<FileText />} /><Metric label="Completed" value={report.activity.completed} icon={<CheckCircle2 />} /><Metric label="Cancelled" value={report.activity.cancelled} icon={<X />} /><Metric label="Completion rate" value={report.activity.posted ? `${Math.round((report.activity.completed / report.activity.posted) * 100)}%` : "—"} icon={<TrendingUp />} /></section><section className="dashboard-grid"><Panel title="Task activity by date"><MiniBarChart values={report.daily.map((row) => ({ label: row.date.slice(5), value: row.posted }))} empty="No task postings in this period." /></Panel><Panel title="Task status distribution"><StatusDistribution statuses={report.taskInventory.byStatus} /></Panel></section></> : kind === "users" ? <><section className="metric-grid"><Metric label="Employers" value={report.accounts.employers} icon={<Users />} /><Metric label="Taskers" value={report.accounts.taskers} icon={<Users />} /><Metric label="Active accounts" value={report.accounts.active} icon={<CheckCircle2 />} /><Metric label="Applications" value={report.activity.applications} icon={<FileText />} /></section><Panel title="Engagement indicators" description="Uses recorded applications and account state; it does not infer activity where data is absent."><Table headers={["Indicator", "Value", "Calculation basis"]}><tr><td>Average applications per posted task</td><td>{report.activity.posted ? (report.activity.applications / report.activity.posted).toFixed(1) : "—"}</td><td>Applications created ÷ tasks posted in selected period</td></tr><tr><td>Active-account share</td><td>{report.accounts.employers + report.accounts.taskers ? `${Math.round((report.accounts.active / (report.accounts.employers + report.accounts.taskers)) * 100)}%` : "—"}</td><td>Accounts with active or pending-verification state</td></tr></Table></Panel></> : <><section className="dashboard-grid"><Panel title="Demand by category"><HorizontalBars values={report.activity.byCategory.map((item) => ({ label: item.category, value: item.count }))} empty="No category demand data in this period." /></Panel><Panel title="Verified fee revenue by category"><HorizontalBars values={report.revenue.byCategory.map((item) => ({ label: item.category, value: item.feeCentavos }))} empty="No verified platform-fee revenue in this period." /></Panel></section></>;
+  const content = kind === "tasks" ? <><section className="metric-grid"><Metric label="Posted" value={report.activity.posted} icon={<FileText />} /><Metric label="Completed" value={report.activity.completed} icon={<CheckCircle2 />} /><Metric label="Cancelled" value={report.activity.cancelled} icon={<X />} /><Metric label="Completion rate" value={report.activity.posted ? `${Math.round((report.activity.completed / report.activity.posted) * 100)}%` : "—"} icon={<TrendingUp />} /></section><section className="dashboard-grid"><Panel title="Task activity by date"><MiniBarChart values={report.daily.map((row) => ({ label: row.date.slice(5), value: row.posted }))} empty="No task postings in this period." /></Panel><Panel title="Task status distribution"><StatusDistribution statuses={report.taskInventory.byStatus} /></Panel></section></> : kind === "users" ? <><section className="metric-grid"><Metric label="Employers" value={report.accounts.employers} icon={<Users />} /><Metric label="Workers" value={report.accounts.taskers} icon={<Users />} /><Metric label="Active accounts" value={report.accounts.active} icon={<CheckCircle2 />} /><Metric label="Applications" value={report.activity.applications} icon={<FileText />} /></section><Panel title="Engagement indicators" description="Uses recorded applications and account state; it does not infer activity where data is absent."><Table headers={["Indicator", "Value", "Calculation basis"]}><tr><td>Average applications per posted task</td><td>{report.activity.posted ? (report.activity.applications / report.activity.posted).toFixed(1) : "—"}</td><td>Applications created ÷ tasks posted in selected period</td></tr><tr><td>Active-account share</td><td>{report.accounts.employers + report.accounts.taskers ? `${Math.round((report.accounts.active / (report.accounts.employers + report.accounts.taskers)) * 100)}%` : "—"}</td><td>Accounts with active or pending-verification state</td></tr></Table></Panel></> : <><section className="dashboard-grid"><Panel title="Demand by category"><HorizontalBars values={report.activity.byCategory.map((item) => ({ label: item.category, value: item.count }))} empty="No category demand data in this period." /></Panel><Panel title="Verified fee revenue by category"><HorizontalBars values={report.revenue.byCategory.map((item) => ({ label: item.category, value: item.feeCentavos }))} empty="No verified platform-fee revenue in this period." /></Panel></section></>;
   return <div className="page-stack"><div className="page-heading"><div><p>{labels[kind][1]} {report.range.label} - Asia/Manila.</p></div><button className="button secondary" onClick={reload} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>{error ? <ErrorState message={error} retry={reload} /> : null}{content}</div>;
 }
 
@@ -1027,7 +1027,7 @@ function DecisionSupportPage() {
     top ? ["Highest task demand", `${top.category} has ${top.count} posted task${top.count === 1 ? "" : "s"} in ${report.range.label.toLowerCase()}.`, "Review worker capability coverage and recruitment for this category.", "tasks.category + tasks.createdAt"] : null,
     report.activity.posted ? ["Task completion", `${report.activity.completed} of ${report.activity.posted} posted tasks were completed in the selected period.`, "Review categories with lower completion and identify workflow bottlenecks.", "tasks.createdAt + tasks.finishedAt"] : null,
     report.activity.posted ? ["Application coverage", `${report.activity.applications} application${report.activity.applications === 1 ? "" : "s"} were recorded across ${report.activity.posted} posted task${report.activity.posted === 1 ? "" : "s"}.`, "Prioritize outreach or simplify task requirements where applications remain low.", "taskMatches.createdAt + tasks.createdAt"] : null,
-    ["Worker engagement", `${report.activity.applications} application activity record${report.activity.applications === 1 ? "" : "s"} was logged in ${report.range.label.toLowerCase()}.`, "Monitor whether the available tasker base is responding to posted work.", "taskMatches.createdAt"],
+    ["Worker engagement", `${report.activity.applications} application activity record${report.activity.applications === 1 ? "" : "s"} was logged in ${report.range.label.toLowerCase()}.`, "Monitor whether the available worker base is responding to posted work.", "taskMatches.createdAt"],
     ["Verification backlog", `${report.verification.pending} identity record(s) are awaiting review.`, "Schedule authorized Superadmin review capacity when the queue grows.", "verificationRequests.status"],
     ["Cancellation pattern", `${report.activity.cancelled} task cancellation${report.activity.cancelled === 1 ? "" : "s"} was recorded in the selected period.`, "Review cancellation reasons and task terms when the count increases.", "tasks.status + tasks.updatedAt"],
     ["Fee collection backlog", `${php(report.revenue.outstandingFeeObligationsCentavos)} remains outstanding across ${report.revenue.outstandingFeeObligations} obligation(s).`, "Monitor follow-up policy; only verified amounts are counted as revenue.", "platformFees.status + verifiedAt"]
@@ -1250,7 +1250,7 @@ function UsersPage({
             onChange={(event) => setRole(event.target.value)}
           >
             <option value="all">All roles</option>
-            <option value="worker">Taskers</option>
+            <option value="worker">Workers</option>
             <option value="client">Employers</option>
           </select>
           <select value={status} onChange={(event) => setStatus(event.target.value)}>
@@ -1461,7 +1461,7 @@ function ApplicationsPage() {
         <Table
           headers={[
             "Task",
-            "Tasker",
+            "Worker",
             "Employer",
             "Proposed bid",
             "Status",
@@ -1475,7 +1475,7 @@ function ApplicationsPage() {
               </td>
               <td>
                 {profiles[match.workerId || ""]?.fullName ||
-                  "Tasker unavailable"}
+                  "Worker unavailable"}
               </td>
               <td>
                 {profiles[match.clientId || ""]?.fullName ||
@@ -1568,7 +1568,7 @@ function VerificationPage({ notify }: { notify: (notice: Notice) => void }) {
       <section className="review-table-stack">
         <Panel
           title={`Identity review (${requests.length})`}
-          description="Pending Tasker and Employer requests"
+          description="Pending Worker and Employer requests"
           action={<SortButton direction={requestOrder} onToggle={() => setRequestOrder((current) => current === "desc" ? "asc" : "desc")} />}
         >
           <Table

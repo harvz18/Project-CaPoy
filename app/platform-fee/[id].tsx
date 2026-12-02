@@ -61,7 +61,7 @@ export default function PlatformFeeScreen() {
       await acceptTaskerApplication(id, fee.workerId);
       router.replace(`/task-status/${id}`);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to accept the selected tasker.");
+      setMessage(error instanceof Error ? error.message : "Unable to accept the selected worker.");
     } finally {
       setBusy(false);
     }
@@ -108,7 +108,7 @@ export default function PlatformFeeScreen() {
           <View style={styles.card}>
             <Text style={styles.title}>Pay TASKLINK Service Fee</Text>
             <Text style={styles.sub}>{fee.taskTitle}</Text>
-            <Row label="Selected tasker" value={worker?.fullName ?? "Assigned tasker"} />
+            <Row label="Selected worker" value={worker?.fullName ?? "Assigned worker"} />
             <Row label="Final agreed wage" value={`₱${fee.workerWage}`} />
             <Row label={`TASKLINK service fee (${(fee.rateBasisPoints / 100).toFixed(2)}%)`} value={`₱${fee.feeAmount}`} />
             <Row label="Total employer obligation" value={`₱${fee.totalEmployerObligation}`} strong />

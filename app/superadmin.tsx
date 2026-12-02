@@ -128,7 +128,7 @@ export default function SuperadminScreen() {
 
         <View style={styles.notice}>
           <Text style={styles.cardTitle}>TASKLINK service-fee destination</Text>
-          <Text style={styles.help}>Only Superadmins can set this. It creates future 5% employer-fee obligations when an employer selects a tasker; it never deducts worker wages.</Text>
+          <Text style={styles.help}>Only Superadmins can set this. It creates future 5% employer-fee obligations when an employer selects a worker; it never deducts worker wages.</Text>
           <TextInput value={gcashAccountName} onChangeText={setGcashAccountName} placeholder="GCash account name" style={styles.input} />
           <TextInput value={gcashNumber} onChangeText={setGcashNumber} placeholder="GCash number" keyboardType="phone-pad" style={styles.input} />
           <TextInput value={gcashQrImageUrl} onChangeText={setGcashQrImageUrl} autoCapitalize="none" autoCorrect={false} placeholder="GCash QR image HTTPS URL (optional)" style={styles.input} />
@@ -162,7 +162,7 @@ export default function SuperadminScreen() {
           })}
         </Section>
 
-        <Section title="Employer and tasker accounts" empty="No public accounts found.">
+        <Section title="Employer and worker accounts" empty="No public accounts found.">
           {data.users.map((user) => {
             const suspended = user.accountStatus === "suspended";
             return (

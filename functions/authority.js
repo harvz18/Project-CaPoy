@@ -31,7 +31,7 @@ function hasSuperadminAuthority(token = {}) {
 
 function assertPublicTarget(target, actorId, targetId) {
   if (!target || !PUBLIC_ROLES.has(target.role)) {
-    throw new Error("Only employer and tasker accounts can be moderated.");
+    throw new Error("Only employer and worker accounts can be moderated.");
   }
   if (actorId === targetId) throw new Error("You cannot moderate your own account.");
 }

@@ -286,7 +286,7 @@ function getEmployerTaskAction(task: Task) {
   if ((task.status === "Finding Workers" || task.status === "Applied") && applicantCount) {
     return `${applicantCount} to review`;
   }
-  if (task.status === "Accepted") return "View tasker";
+  if (task.status === "Accepted") return "View worker";
   if (task.status === "In Progress") return "Track task";
   if (task.status === "Pending Approval") return "Review completion";
   if (task.status === "Disputed") return "View issue";

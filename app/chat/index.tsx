@@ -258,7 +258,7 @@ function ConversationEmptyState({ hasConversations, query }: { hasConversations:
       <Text variant="body" style={styles.emptyText}>
         {isSearchEmpty
           ? "Try searching with another task title or contact name."
-          : "Your task conversations will appear here after you connect with a client or tasker."}
+          : "Your task conversations will appear here after you connect with a client or worker."}
       </Text>
     </View>
   );

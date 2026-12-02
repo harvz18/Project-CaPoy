@@ -69,7 +69,7 @@ export function getConversationParticipants(existing: unknown, senderId: string,
   if (Array.isArray(existing)) {
     const participants = existing.filter((item): item is string => typeof item === "string");
     if (participants.length !== 2 || participants.some((item) => !expected.has(item))) {
-      throw new Error("This conversation no longer matches the selected tasker. Reopen the task and try again.");
+      throw new Error("This conversation no longer matches the selected worker. Reopen the task and try again.");
     }
     return participants;
   }

@@ -229,7 +229,7 @@ export async function updateTaskTermsInFirestore(taskId: string, terms: TaskTerm
       throw new Error("Posted task details cannot be edited. Cancel the task if it can no longer proceed.");
     }
     if (hasPendingTaskChange(task)) {
-      throw new Error("Wait for the assigned tasker to respond to the pending change request.");
+      throw new Error("Wait for the assigned worker to respond to the pending change request.");
     }
 
     const previousTerms = getTaskTerms(task);
@@ -562,11 +562,11 @@ async function acceptApplicantInTransaction(
     ]);
   if (!selectedMatchSnapshot.exists() || selectedMatchSnapshot.data().acceptanceStatus !== "Applied" ||
       !publicProfileSnapshot.exists()) {
-    throw new Error("The selected application or tasker profile is unavailable.");
+    throw new Error("The selected application or worker profile is unavailable.");
   }
   const publicWorkerData = publicProfileSnapshot.data() as UserProfile;
   if ((publicWorkerData.availabilityStatus ?? publicWorkerData.availability ?? "Available").toLowerCase() !== "available") {
-    throw new Error("This tasker already has a confirmed assignment. Finish or cancel it before accepting another task.");
+    throw new Error("This worker already has a confirmed assignment. Finish or cancel it before accepting another task.");
   }
   const match = selectedMatchSnapshot.data() as TaskMatch;
   const agreedAmount = (task.pricingMode === "bidding" ? match.proposedAmount : task.wage)?.trim();
@@ -600,7 +600,7 @@ async function acceptApplicantInTransaction(
     transaction.update(matchSnapshot.ref, { acceptanceStatus: "Rejected", rejectedAt: now, updatedAt: now });
     setWorkflowNotification(transaction, {
       id: `${task.id}_rejected_${candidate.workerId}`, userId: candidate.workerId, taskId: task.id, createdBy: client.id,
-      notificationType: "Application update", message: `Another tasker was selected for ${task.title}.`, createdAt: now
+      notificationType: "Application update", message: `Another worker was selected for ${task.title}.`, createdAt: now
     });
   });
 }
@@ -655,7 +655,7 @@ async function finishCancellationCleanup(task: Task, actor: UserProfile, now: st
       taskId: task.id,
       createdBy: actor.id,
       notificationType: "Task cancelled",
-      message: `${task.title} was cancelled by the ${actor.role === "worker" ? "tasker" : "employer"}. Reason: ${reason}`,
+      message: `${task.title} was cancelled by the ${actor.role === "worker" ? "worker" : "employer"}. Reason: ${reason}`,
       createdAt: now
     });
   } else {
@@ -908,7 +908,7 @@ export async function confirmCashPaymentReceipt(taskId: string, worker: UserProf
   const firestore = requireDb();
   const actor: TaskActor = { id: worker.id, role: worker.role };
   requireAuthActor(actor);
-  if (actor.role !== "worker") throw new Error("Only the assigned tasker can confirm cash receipt.");
+  if (actor.role !== "worker") throw new Error("Only the assigned worker can confirm cash receipt.");
 
   const taskRef = doc(firestore, "tasks", taskId);
   const paymentRef = doc(firestore, "payments", taskId);
@@ -922,7 +922,7 @@ export async function confirmCashPaymentReceipt(taskId: string, worker: UserProf
 
     const task = { id: taskSnapshot.id, ...taskSnapshot.data() } as Task;
     const payment = paymentSnapshot.data();
-    if (task.workerId !== worker.id) throw new Error("Only the assigned tasker can confirm cash receipt.");
+    if (task.workerId !== worker.id) throw new Error("Only the assigned worker can confirm cash receipt.");
     if (task.status !== "Pending Approval") throw new Error("Submit the completed work before confirming cash receipt.");
     if (!isCashPaymentMethod(task.paymentMethod) || !isCashPaymentMethod(payment.paymentMethod)) {
       throw new Error("This confirmation is available only for cash payments.");
@@ -959,7 +959,7 @@ export async function updateWorkerPaymentEvidence(
   const firestore = requireDb();
   const actor: TaskActor = { id: worker.id, role: worker.role };
   requireAuthActor(actor);
-  if (actor.role !== "worker") throw new Error("Only the assigned tasker can upload a tasker receipt.");
+  if (actor.role !== "worker") throw new Error("Only the assigned worker can upload a worker receipt.");
   if (!isPaymentProofPathForTask(taskId, proofOfPaymentUrl, "worker")) {
     throw new Error("Upload an image or PDF receipt before submitting.");
   }
@@ -977,7 +977,7 @@ export async function updateWorkerPaymentEvidence(
     const task = { id: taskSnapshot.id, ...taskSnapshot.data() } as Task;
     const payment = paymentSnapshot.data();
     if (task.workerId !== worker.id || payment.workerId !== worker.id) {
-      throw new Error("Only the assigned tasker can upload a receipt for this task.");
+      throw new Error("Only the assigned worker can upload a receipt for this task.");
     }
     if (!["Accepted", "In Progress", "Pending Approval"].includes(task.status)) {
       throw new Error("Receipt uploads are available only while the assigned task is active.");
@@ -1000,8 +1000,8 @@ export async function updateWorkerPaymentEvidence(
       userId: task.clientId,
       taskId,
       createdBy: worker.id,
-      notificationType: "Tasker receipt uploaded",
-      message: `The tasker uploaded payment evidence for ${task.title}.`,
+      notificationType: "Worker receipt uploaded",
+      message: `The worker uploaded payment evidence for ${task.title}.`,
       createdAt: now
     });
   });

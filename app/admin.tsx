@@ -342,12 +342,12 @@ function AnalyticsPanel({
 
           <MetricGroup title="Current account snapshot" note="Current all-time account state; unaffected by the activity date filter.">
             <Stat label="Employers" value={analytics.accounts.employers} />
-            <Stat label="Taskers" value={analytics.accounts.taskers} />
+            <Stat label="Workers" value={analytics.accounts.taskers} />
             <Stat label="Active accounts" value={analytics.accounts.active} />
             <Stat label="Restricted accounts" value={analytics.accounts.restricted} />
           </MetricGroup>
 
-          <MetricGroup title="Current verification snapshot" note="Latest state of all submitted employer and tasker verification requests.">
+          <MetricGroup title="Current verification snapshot" note="Latest state of all submitted employer and worker verification requests.">
             <Stat label="Pending" value={analytics.verification.pending} />
             <Stat label="Approved" value={analytics.verification.approved} />
             <Stat label="Rejected" value={analytics.verification.rejected} />
@@ -412,7 +412,7 @@ function AnalyticsPanel({
             <Stat label="Converted to application" value={analytics.matching.telemetryAvailable ? analytics.matching.converted : "Unavailable"} />
             <Stat label="Open rate" value={optionalMetric(analytics.matching.openRatePercent, "%")} />
             <Stat label="Conversion rate" value={optionalMetric(analytics.matching.conversionRatePercent, "%")} />
-            <Stat label="Avg. eligible taskers / post" value={optionalMetric(analytics.matching.averageEligibleTaskersPerPostedTask)} />
+            <Stat label="Avg. eligible workers / post" value={optionalMetric(analytics.matching.averageEligibleTaskersPerPostedTask)} />
             <Stat label="Avg. minutes to first application" value={optionalMetric(analytics.matching.averageMinutesToFirstApplication)} />
             <Stat label="Avg. minutes to acceptance" value={optionalMetric(analytics.matching.averageMinutesToAcceptance)} />
           </MetricGroup>

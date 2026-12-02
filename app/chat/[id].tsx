@@ -89,7 +89,7 @@ export default function ChatScreen() {
     const trimmedText = text.trim();
     if (!trimmedText || actionLoading) return;
     if (!participantId) {
-      setSendError("Choose a tasker from the Chat inbox before sending a message.");
+      setSendError("Choose a worker from the Chat inbox before sending a message.");
       return;
     }
     try {
@@ -171,7 +171,7 @@ export default function ChatScreen() {
           {sendError ? <Text accessibilityRole="alert" variant="metadata" style={styles.sendError}>{sendError}</Text> : null}
           {chatUnavailable && !sendError ? (
             <Text accessibilityRole="alert" variant="metadata" style={styles.sendError}>
-              Choose a tasker from the Chat inbox before sending a message.
+              Choose a worker from the Chat inbox before sending a message.
             </Text>
           ) : null}
 

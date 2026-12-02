@@ -69,7 +69,7 @@ function scoreWorkerForTask(task, worker, now = Date.now()) {
   const radius = DISCOVERY_RADIUS_KM;
   const activeAccount = !["suspended", "deleted"].includes(worker.accountStatus);
   reasons.push(approvedIdentity ? "Verified account." : "Unverified account.");
-  if (worker.role !== "worker") reasons.push("Only tasker profiles can be matched.");
+  if (worker.role !== "worker") reasons.push("Only worker profiles can be matched.");
   if (!activeAccount) reasons.push("Account must be active before matching.");
   if (!capabilityMatch) reasons.push(`Missing required capability: ${missingCapabilities.join(", ")}.`);
   if (!openTask) reasons.push("Task is not open for applications.");

@@ -7,14 +7,14 @@ import { hasSupportEmail, supportContactLabel, supportEmail } from "../src/confi
 import { useTasklinkBack } from "../src/hooks/useTasklinkBack";
 
 const faqs = [
-  ["What is TaskLink?", "TaskLink helps employers post local tasks and lets taskers find, apply for, and complete them through an agreed workflow."],
+  ["What is TaskLink?", "TaskLink helps employers post local tasks and lets workers find, apply for, and complete them through an agreed workflow."],
   ["How do I post a task?", "Employers can use Post Task from the home screen, enter the task details, schedule, location, price, and payment method, then publish it to the job board."],
-  ["How do I apply for a task?", "Taskers can browse Jobs, open a task, and apply. For bidding tasks, enter a valid offer first. The employer chooses an applicant."],
-  ["How does bidding work?", "For bidding tasks, taskers submit an offer. The employer reviews applicants and the selected offer becomes the agreed amount for that task."],
-  ["How does a tasker get accepted?", "The employer selects an active applicant. The selected tasker is notified and the task becomes Accepted."],
-  ["How do task schedules work?", "A task has a planned schedule and duration. These support planning and availability; they do not prevent a tasker from submitting completed work early after the task has started."],
-  ["Can a tasker finish a task early?", "Yes. After starting and passing the required location check, the assigned tasker can submit the work for employer approval. The agreed amount is not automatically changed."],
-  ["How do I view active tasks?", "Employers see ongoing jobs on their home screen. Taskers see active applications and assignments on Worker Home, and can open each task for its current status."],
+  ["How do I apply for a task?", "Workers can browse Jobs, open a task, and apply. For bidding tasks, enter a valid offer first. The employer chooses an applicant."],
+  ["How does bidding work?", "For bidding tasks, workers submit an offer. The employer reviews applicants and the selected offer becomes the agreed amount for that task."],
+  ["How does a worker get accepted?", "The employer selects an active applicant. The selected worker is notified and the task becomes Accepted."],
+  ["How do task schedules work?", "A task has a planned schedule and duration. These support planning and availability; they do not prevent a worker from submitting completed work early after the task has started."],
+  ["Can a worker finish a task early?", "Yes. After starting and passing the required location check, the assigned worker can submit the work for employer approval. The agreed amount is not automatically changed."],
+  ["How do I view active tasks?", "Employers see ongoing jobs on their home screen. Workers see active applications and assignments on Worker Home, and can open each task for its current status."],
   ["How do ratings and feedback work?", "After a task is finished, participants can open its rating screen and leave feedback. Ratings are available only after completion."],
   ["How does user verification work?", "TaskLink records verification documents and routes them for authorized administrator review. A verification state is shown on the related profile or workflow."],
   ["How do I cancel a task?", "Employers can cancel open tasks. Before TaskLink records a task start, either assigned participant can cancel with a reason. After work starts, contact the project coordinator for assistance."],

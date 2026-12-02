@@ -110,7 +110,7 @@ export default function TaskDetailsScreen() {
 
   function openTaskChat() {
     if (!chatRecipientId) {
-      // A client with several applicants must choose the intended tasker in the
+      // A client with several applicants must choose the intended worker in the
       // inbox. This prevents a message from being sent to the wrong applicant.
       router.push("/chat");
       return;

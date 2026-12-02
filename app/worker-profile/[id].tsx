@@ -99,7 +99,7 @@ export default function WorkerPublicProfileScreen() {
       .catch((error) => {
         if (!disposed) setScheduleEligibility({
           eligible: false,
-          message: error instanceof Error ? error.message : "Unable to check the tasker's schedule right now."
+          message: error instanceof Error ? error.message : "Unable to check the worker's schedule right now."
         });
       })
       .finally(() => {
@@ -112,11 +112,11 @@ export default function WorkerPublicProfileScreen() {
 
   async function handleAcceptWorker() {
     if (!taskId || !worker || !hasActiveApplication) {
-      setActionError("This tasker does not have an active application for this task. Return to Review Applicants and select a tasker marked Applied.");
+      setActionError("This worker does not have an active application for this task. Return to Review Applicants and select a worker marked Applied.");
       return;
     }
     if (!scheduleEligibility?.eligible) {
-      setActionError(scheduleEligibility?.message ?? "Check this tasker's schedule before accepting the application.");
+      setActionError(scheduleEligibility?.message ?? "Check this worker's schedule before accepting the application.");
       return;
     }
     try {
@@ -250,15 +250,15 @@ export default function WorkerPublicProfileScreen() {
           <View style={styles.coverageHeader}>
             <Text style={styles.coverageTitle}>Location privacy</Text>
           </View>
-          <Text style={styles.bio}>TaskLink uses the tasker's private saved location for matching. Exact coordinates and home address are not displayed here.</Text>
+          <Text style={styles.bio}>TaskLink uses the worker's private saved location for matching. Exact coordinates and home address are not displayed here.</Text>
         </View>
         {hasActiveApplication ? (
           <View style={[styles.scheduleCheck, scheduleEligibility?.eligible ? styles.scheduleCheckAvailable : styles.scheduleCheckBlocked]}>
             <Text style={styles.scheduleCheckTitle}>{checkingSchedule ? "Checking schedule…" : scheduleEligibility?.eligible ? "Available for this task" : "Schedule conflict"}</Text>
-            <Text style={styles.scheduleCheckText}>{scheduleEligibility?.message ?? "Checking this tasker's confirmed assignments."}</Text>
+            <Text style={styles.scheduleCheckText}>{scheduleEligibility?.message ?? "Checking this worker's confirmed assignments."}</Text>
           </View>
         ) : taskId && selectedTask?.workerId !== worker.id ? (
-          <Text style={styles.applicationHint}>This tasker cannot be accepted because they do not have an active application for the selected task.</Text>
+          <Text style={styles.applicationHint}>This worker cannot be accepted because they do not have an active application for the selected task.</Text>
         ) : null}
         {actionError ? <Text accessibilityRole="alert" style={styles.actionError}>{actionError}</Text> : null}
       </ScrollView>

@@ -169,7 +169,7 @@ exports.preparePlatformFeeForAcceptance = onCall({ region: REGION }, async (requ
       transaction.get(taskRef), transaction.get(matchRef), transaction.get(feeRef),
       transaction.get(db.collection("platformRevenue").doc("config")), transaction.get(db.collection("users").doc(clientId)), transaction.get(db.collection("users").doc(workerId))
     ]);
-    if (!taskSnapshot.exists || !matchSnapshot.exists || !workerSnapshot.exists) throw new HttpsError("not-found", "Task, application, or tasker was not found.");
+    if (!taskSnapshot.exists || !matchSnapshot.exists || !workerSnapshot.exists) throw new HttpsError("not-found", "Task, application, or worker was not found.");
     const task = { id: taskSnapshot.id, ...taskSnapshot.data() };
     const match = matchSnapshot.data();
     if (!clientSnapshot.exists || clientSnapshot.data().role !== "client" || task.clientId !== clientId || task.status !== "Applied" || task.workerId || match.workerId !== workerId || match.acceptanceStatus !== "Applied") {
@@ -190,7 +190,7 @@ exports.preparePlatformFeeForAcceptance = onCall({ region: REGION }, async (requ
     const fee = buildFeeSnapshot({ task: { ...task, workerId, agreedAmount }, config, now: preparedAt });
     transaction.create(feeRef, fee);
     transaction.update(db.collection("users").doc(clientId), { unsettledPlatformFeeCount: FieldValue.increment(1) });
-    transaction.set(db.collection("notifications").doc(`${taskId}_platform-fee-payable_${clientId}`), { userId: clientId, taskId, createdBy: clientId, notificationType: "TASKLINK service fee payable", message: `Submit the TASKLINK service-fee receipt for ${task.title || "this task"} before accepting the selected tasker.`, readStatus: false, createdAt: preparedAt }, { merge: true });
+    transaction.set(db.collection("notifications").doc(`${taskId}_platform-fee-payable_${clientId}`), { userId: clientId, taskId, createdBy: clientId, notificationType: "TASKLINK service fee payable", message: `Submit the TASKLINK service-fee receipt for ${task.title || "this task"} before accepting the selected worker.`, readStatus: false, createdAt: preparedAt }, { merge: true });
     writeAudit(transaction, db, { actorId: clientId, action: "create_platform_fee_obligation", targetType: "payment", targetId: taskId, metadata: { feeCentavos: fee.feeCentavos, workerId, workerWageCentavos: fee.workerWageCentavos, rateBasisPoints: fee.rateBasisPoints } });
     result = { ok: true, created: true, feeStatus: fee.status, taskId, workerId };
   });
@@ -222,7 +222,7 @@ exports.acceptTaskApplication = onCall({ region: REGION }, async (request) => {
       transaction.get(assignedQuery)
     ]);
     if (!taskSnapshot.exists || !matchSnapshot.exists || !paymentSnapshot.exists || !workerSnapshot.exists) {
-      throw new HttpsError("not-found", "Task, application, payment, or tasker was not found.");
+      throw new HttpsError("not-found", "Task, application, payment, or worker was not found.");
     }
     const task = { id: taskSnapshot.id, ...taskSnapshot.data() };
     const match = matchSnapshot.data();
@@ -236,7 +236,7 @@ exports.acceptTaskApplication = onCall({ region: REGION }, async (request) => {
       assignedSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })), task, taskId
     );
     if (conflict) {
-      throw new HttpsError("failed-precondition", `This tasker already has a confirmed task that overlaps this schedule (${conflict.title ?? conflict.id}).`);
+      throw new HttpsError("failed-precondition", `This worker already has a confirmed task that overlaps this schedule (${conflict.title ?? conflict.id}).`);
     }
 
     const allMatches = await transaction.get(db.collection("taskMatches").where("taskId", "==", taskId));
@@ -246,10 +246,10 @@ exports.acceptTaskApplication = onCall({ region: REGION }, async (request) => {
       const fee = feeSnapshot.data();
       assertFeeMatchesAcceptedCandidate(fee, workerId, agreedAmount);
       if (!isPlatformFeeReadyForAcceptance(fee.status)) {
-        throw new HttpsError("failed-precondition", "Submit the TASKLINK service-fee receipt before accepting this tasker.");
+        throw new HttpsError("failed-precondition", "Submit the TASKLINK service-fee receipt before accepting this worker.");
       }
     } else if (shouldCreatePlatformFeeForSelection({ task, config: revenueConfig, hasExistingFee: false })) {
-      throw new HttpsError("failed-precondition", "Prepare and submit the TASKLINK service fee before accepting this tasker.");
+      throw new HttpsError("failed-precondition", "Prepare and submit the TASKLINK service fee before accepting this worker.");
     }
     transaction.update(taskRef, {
       status: "Accepted", workerId, applicantIds: [workerId], selectedMatchId: matchRef.id,
@@ -266,7 +266,7 @@ exports.acceptTaskApplication = onCall({ region: REGION }, async (request) => {
       transaction.set(db.collection("notifications").doc(`${taskId}_${accepted ? "accepted" : "rejected"}_${candidate.workerId}`), {
         userId: candidate.workerId, taskId, createdBy: clientId,
         notificationType: accepted ? "Application accepted" : "Application update",
-        message: accepted ? `Your application for ${task.title} was accepted.` : `Another tasker was selected for ${task.title}.`,
+        message: accepted ? `Your application for ${task.title} was accepted.` : `Another worker was selected for ${task.title}.`,
         readStatus: false, createdAt: acceptedAt
       });
     });
@@ -384,7 +384,7 @@ exports.reviewWorkerVerification = onCall({ region: REGION }, async (request) =>
       throw new HttpsError("failed-precondition", "This verification request has already been reviewed.");
     }
     if (!["worker", "client"].includes(userSnapshot.data().role)) {
-      throw new HttpsError("failed-precondition", "Only employer and tasker accounts can be verified.");
+      throw new HttpsError("failed-precondition", "Only employer and worker accounts can be verified.");
     }
     const verification = verificationSnapshot.data();
     const hasAllRequiredDocuments = (await Promise.all([
@@ -626,7 +626,7 @@ exports.submitViolationReport = onCall({ region: REGION }, async (request) => {
       throw new HttpsError("permission-denied", "This account cannot submit reports.");
     }
     if (!["client", "worker"].includes(reporter.role) || !["client", "worker"].includes(target.role)) {
-      throw new HttpsError("failed-precondition", "Reports are limited to employer and tasker accounts.");
+    throw new HttpsError("failed-precondition", "Reports are limited to employer and worker accounts.");
     }
     if (taskRef) {
       if (!taskSnapshot?.exists) throw new HttpsError("not-found", "The related task was not found.");
@@ -730,7 +730,7 @@ function assertCashCallableParticipants(task, payment, uid, role) {
     throw new HttpsError("permission-denied", "Only the task employer can confirm paying cash.");
   }
   if (role === "worker" && (task.workerId !== uid || payment.workerId !== uid)) {
-    throw new HttpsError("permission-denied", "Only the assigned tasker can confirm receiving cash.");
+    throw new HttpsError("permission-denied", "Only the assigned worker can confirm receiving cash.");
   }
 }
 
@@ -805,7 +805,7 @@ exports.confirmCashPaymentReceived = onCall({ region: REGION }, async (request) 
     transaction.set(db.collection("notifications").doc(`${taskId}_cash-pin-ready_${task.clientId}`), {
       userId: task.clientId, taskId, createdBy: workerId,
       notificationType: "Cash confirmation PIN ready",
-      message: `The tasker is ready to confirm the cash payment for ${task.title || "this task"}. Ask them for the 4-digit confirmation PIN.`,
+      message: `The worker is ready to confirm the cash payment for ${task.title || "this task"}. Ask them for the 4-digit confirmation PIN.`,
       readStatus: false, createdAt: now.toISOString()
     }, { merge: true });
     writeAudit(transaction, db, { actorId: workerId, action: "cash_payment_pin_issued", targetType: "payment", targetId: taskId, metadata: { paymentMethod: "Cash", generation: generations + 1 } });
@@ -818,7 +818,7 @@ exports.verifyCashPaymentPin = onCall({ region: REGION }, async (request) => {
   const clientId = requireSignedIn(request);
   const taskId = requiredString(request.data?.taskId, "taskId");
   const pin = requiredString(request.data?.pin, "pin");
-  if (!/^\d{4}$/.test(pin)) throw new HttpsError("invalid-argument", "Enter the four-digit confirmation PIN from the tasker.");
+  if (!/^\d{4}$/.test(pin)) throw new HttpsError("invalid-argument", "Enter the four-digit confirmation PIN from the worker.");
   const secret = cashPinSecretForCallable();
   const db = getFirestore();
   const taskRef = db.collection("tasks").doc(taskId);
@@ -834,7 +834,7 @@ exports.verifyCashPaymentPin = onCall({ region: REGION }, async (request) => {
     if (payment.paymentStatus !== "Awaiting Worker Confirmation" || task.paymentStatus !== "Awaiting Worker Confirmation") throw new HttpsError("failed-precondition", "This cash payment is not awaiting PIN confirmation.");
     if (!hasActiveCashPin(payment, now)) {
       transaction.update(paymentRef, { ...clearCallableCashPin(), cashPinInvalidatedAt: now.toISOString(), cashPinInvalidationReason: payment.cashPinLockedAt ? "attempt_limit" : "expired", updatedAt: now.toISOString() });
-      failure = payment.cashPinLockedAt ? "This cash confirmation PIN has been locked after too many attempts." : "This cash confirmation PIN has expired. Ask the tasker to generate a new one.";
+      failure = payment.cashPinLockedAt ? "This cash confirmation PIN has been locked after too many attempts." : "This cash confirmation PIN has expired. Ask the worker to generate a new one.";
       return;
     }
     const matches = payment.cashPinEmployerId === clientId && payment.cashPinWorkerId === task.workerId && payment.cashPinAgreedAmount === agreedAmount && verifyCashPin({ record: payment, taskId, clientId, workerId: task.workerId, agreedAmount, pin, secret });

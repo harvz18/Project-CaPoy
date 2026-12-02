@@ -36,7 +36,7 @@ export default function RegistrationAccountScreen() {
 
             <AuthField label="I am joining as">
               <View style={styles.roleRow}>
-                <RoleOption icon="tool" label="Tasker" onPress={() => update({ role: "worker" })} selected={draft.role === "worker"} subtitle="Find work" />
+                <RoleOption icon="tool" label="Worker" onPress={() => update({ role: "worker" })} selected={draft.role === "worker"} subtitle="Find work" />
                 <RoleOption icon="briefcase" label="Employer" onPress={() => update({ role: "client" })} selected={draft.role === "client"} subtitle="Hire locally" />
               </View>
             </AuthField>

@@ -736,7 +736,7 @@ export function ProfileManagementContent({
 
         {section === "settings" ? <>
           <SettingsCard title="Account">
-            <Text style={styles.helperText}>You are currently using TaskLink as {currentUser?.role === "client" ? "an employer" : "a tasker"}.</Text>
+            <Text style={styles.helperText}>You are currently using TaskLink as {currentUser?.role === "client" ? "an employer" : "a worker"}.</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ disabled: Boolean(currentUser?.activeTaskId) }}

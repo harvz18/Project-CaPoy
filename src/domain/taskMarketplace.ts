@@ -122,7 +122,7 @@ export function getUserTaskHistory(tasks: Task[], userId: string, role: "worker"
     return {
       totalLabel: "Tasks Posted",
       total: related.length,
-      acceptedLabel: "Taskers Hired",
+      acceptedLabel: "Workers Hired",
       accepted: new Set(related.map((task) => task.workerId).filter(Boolean)).size,
       completed,
       cancelled

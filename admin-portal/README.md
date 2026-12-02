@@ -34,7 +34,7 @@ The production files are written to `dist/`. For a static-host deployment, confi
 
 - Only Firebase users with an `admin: true` or `superadmin: true` custom claim can enter.
 - The Superadmin-only routes are guarded in the browser and sensitive operations are enforced by the trusted administrator API.
-- Employer and Tasker accounts are redirected out of the portal.
+- Employer and Worker accounts are redirected out of the portal.
 - This app does not include Firebase Admin SDK credentials or service-account keys.
 
 ## Data access

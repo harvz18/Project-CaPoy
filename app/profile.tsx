@@ -204,7 +204,7 @@ export default function ProfileScreen() {
                 <Text numberOfLines={2} style={styles.profileName}>{currentUser.fullName || "TaskLink User"}</Text>
                 {verified ? <Feather accessibilityLabel="Identity verified" color={colors.success} name="check-circle" size={17} /> : null}
               </View>
-              <Text style={styles.roleLine}>{isWorker ? "Tasker" : "Employer"}{availability ? ` · ${availability}` : ""}</Text>
+              <Text style={styles.roleLine}>{isWorker ? "Worker" : "Employer"}{availability ? ` · ${availability}` : ""}</Text>
               <View style={styles.ratingLine}>
                 {averageRating !== undefined ? <>
                   <Feather accessibilityElementsHidden color="#D99A00" name="star" size={14} />

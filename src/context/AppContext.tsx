@@ -648,7 +648,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   async function respondToTaskChangeRequest(taskId: string, accept: boolean) {
     await runAction(async () => {
       if (!currentUser || currentUser.role !== "worker") {
-        throw new Error("Only the assigned tasker can review these changes.");
+        throw new Error("Only the assigned worker can review these changes.");
       }
       await respondToTaskChangeRequestInFirestore(taskId, accept, currentUser);
     });
@@ -788,7 +788,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   async function acknowledgeCashPayment(taskId: string) {
     let result: CashPinIssueResult | undefined;
     await runAction(async () => {
-      if (!currentUser || currentUser.role !== "worker") throw new Error("Only the assigned tasker can confirm receiving cash.");
+      if (!currentUser || currentUser.role !== "worker") throw new Error("Only the assigned worker can confirm receiving cash.");
       result = await acknowledgeCashPaymentReceived(taskId);
     });
     if (!result) throw new Error("Cash confirmation PIN was not available. Please try again.");
@@ -833,7 +833,7 @@ export function AppProvider({ children }: PropsWithChildren) {
   async function submitWorkerPaymentProof(taskId: string, proofOfPaymentText: string, proofOfPaymentUrl?: string) {
     await runAction(async () => {
       if (!currentUser || currentUser.role !== "worker") {
-        throw new Error("Only the assigned tasker can upload a tasker receipt.");
+        throw new Error("Only the assigned worker can upload a worker receipt.");
       }
       if (!proofOfPaymentUrl) {
         throw new Error("Upload an image or PDF receipt before submitting.");

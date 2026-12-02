@@ -42,7 +42,7 @@ export function SmartMatchBadge({ score = 0, eligible = true, reasons = [] }: Sm
               </View>
               <Feather accessibilityElementsHidden color="#005C55" name="zap" size={22} />
             </View>
-            <Text style={styles.dialogIntro}>TaskLink compares the task requirements with the tasker profile and current service area.</Text>
+            <Text style={styles.dialogIntro}>TaskLink compares the task requirements with the worker profile and current service area.</Text>
             <View style={styles.reasonList}>
               {visibleReasons.length ? visibleReasons.map((reason) => (
                 <View key={reason} style={styles.reasonRow}>

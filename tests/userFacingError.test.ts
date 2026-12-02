@@ -12,7 +12,7 @@ test("permission failures are translated into an actionable explanation", () => 
 test("domain errors stay specific and active-applicant failures explain the remedy", () => {
   assert.equal(
     toUserFacingError(new Error("Choose an active applicant before accepting a worker.")),
-    "That tasker does not have an active application for this task. Open Review Applicants and select a tasker marked Applied."
+    "That worker does not have an active application for this task. Open Review Applicants and select a worker marked Applied."
   );
   assert.equal(toUserFacingError(new Error("Enter a message before sending.")), "Enter a message before sending.");
 });

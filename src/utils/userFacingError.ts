@@ -39,7 +39,7 @@ export function toUserFacingError(error: unknown) {
     return "This action was already completed. Refresh the task to see its latest status.";
   }
   if (normalized.includes("choose an active applicant")) {
-    return "That tasker does not have an active application for this task. Open Review Applicants and select a tasker marked Applied.";
+    return "That worker does not have an active application for this task. Open Review Applicants and select a worker marked Applied.";
   }
 
   return message || "Unable to continue. Please try again.";

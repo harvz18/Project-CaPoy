@@ -743,7 +743,7 @@ export default function PostTaskScreen() {
                 <View style={styles.addressCardHeader}>
                   <View style={styles.flex}>
                     <Text style={styles.fieldLabel}>Address *</Text>
-                    <Text style={styles.helperText}>Add details that help the tasker find the pin. A house number is never required.</Text>
+                    <Text style={styles.helperText}>Add details that help the worker find the pin. A house number is never required.</Text>
                   </View>
                   <Pressable
                     accessibilityRole="button"
@@ -845,7 +845,7 @@ export default function PostTaskScreen() {
               onToggle={toggleCapability}
               selectedCapabilities={capabilityDraft}
             /> : null}
-            <Text style={styles.helperText}>{requiredCapabilities.length}/3 selected. Taskers must have every selected capability.</Text>
+            <Text style={styles.helperText}>{requiredCapabilities.length}/3 selected. Workers must have every selected capability.</Text>
             {formErrors.capabilities ? <Text accessibilityRole="alert" style={styles.fieldError}>{formErrors.capabilities}</Text> : null}
           </Field>
           </> : null}
@@ -880,7 +880,7 @@ export default function PostTaskScreen() {
                 value={wage}
               />
               {formErrors.budget ? <Text accessibilityRole="alert" style={styles.fieldError}>{formErrors.budget}</Text> : null}
-            </Field> : <Text style={styles.helperText}>Taskers will submit an offer amount when they apply. The final agreed wage determines the separate TASKLINK service fee.</Text>}
+            </Field> : <Text style={styles.helperText}>Workers will submit an offer amount when they apply. The final agreed wage determines the separate TASKLINK service fee.</Text>}
           {estimatedServiceFee ? <View style={styles.serviceFeeCard}>
             <Text style={styles.serviceFeeTitle}>Expected TASKLINK service fee ({(serviceFeeBasisPoints / 100).toFixed(2)}%)</Text>
             <Text style={styles.serviceFeeText}>Worker pay: {formatCentavos(estimatedServiceFee.workerWageCentavos)}</Text>
@@ -974,7 +974,7 @@ export default function PostTaskScreen() {
                     ? scheduleDate ? `Anytime — ${formatFriendlyDate(parseLocalDate(scheduleDate) ?? new Date(), "date")}` : "Choose a flexible date"
                     : scheduleStart ? formatFriendlyDate(parseLocalDateTime(scheduleStart) ?? new Date()) : "Choose date and time"}
                 </Text>
-                <Text style={styles.dateHint}>{scheduleMode === "anytime" ? "Choose a date; agree the exact start with the tasker before work begins." : "A calendar and time picker will open."}</Text>
+                <Text style={styles.dateHint}>{scheduleMode === "anytime" ? "Choose a date; agree the exact start with the worker before work begins." : "A calendar and time picker will open."}</Text>
               </View>
               <Feather accessibilityElementsHidden color={palette.primary} name="chevron-right" size={22} />
             </Pressable>
