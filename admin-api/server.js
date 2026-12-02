@@ -1416,15 +1416,19 @@ async function submitMissingVerificationDocuments({ request, db, claims }) {
   return { ok: true, status: "Pending Verification" };
 }
 
-async function hasStoredPlatformFeeReceipt(transaction, db, employerId, taskId, path) {
-  if (typeof path !== "string") return false;
+function firestorePlatformFeeReceiptPath(taskId) {
+  return `firestorePaymentProofs/${taskId}/platform-fee`;
+}
+
+async function findStoredPlatformFeeReceipt(readDocument, db, employerId, taskId, path) {
+  if (typeof path !== "string") return undefined;
   // Legacy Storage receipts remain readable for existing records. New web/mobile
   // uploads are verified against their private Firestore-backed chunks.
-  if (path.startsWith(`paymentProofs/${taskId}/`)) return true;
-  if (path !== `firestorePaymentProofs/${taskId}/platform-fee`) return false;
+  if (path.startsWith(`paymentProofs/${taskId}/`)) return { path, version: undefined, uploadedAt: undefined };
+  if (path !== firestorePlatformFeeReceiptPath(taskId)) return undefined;
   const fileRef = db.collection("paymentProofFiles").doc(taskId).collection("uploads").doc("platform-fee");
-  const snapshot = await transaction.get(fileRef);
-  if (!snapshot.exists) return false;
+  const snapshot = await readDocument(fileRef);
+  if (!snapshot.exists) return undefined;
   const file = snapshot.data();
   const validMetadata = file.taskId === taskId
     && file.party === "platform-fee"
@@ -1438,9 +1442,9 @@ async function hasStoredPlatformFeeReceipt(transaction, db, employerId, taskId, 
     && file.chunkCount <= 16
     && Number.isInteger(file.encodedSize)
     && file.encodedSize > 0;
-  if (!validMetadata) return false;
+  if (!validMetadata) return undefined;
   const chunks = await Promise.all(Array.from({ length: file.chunkCount }, async (_, index) => {
-    const chunk = await transaction.get(fileRef.collection("chunks").doc(index.toString().padStart(3, "0")));
+    const chunk = await readDocument(fileRef.collection("chunks").doc(index.toString().padStart(3, "0")));
     const data = chunk.data();
     return chunk.exists
       && data.taskId === taskId
@@ -1453,8 +1457,19 @@ async function hasStoredPlatformFeeReceipt(transaction, db, employerId, taskId, 
       ? data.data.length
       : -1;
   }));
-  return chunks.every((length) => length > 0)
+  const complete = chunks.every((length) => length > 0)
     && chunks.reduce((total, length) => total + length, 0) === file.encodedSize;
+  return complete ? { path, version: file.version, uploadedAt: file.createdAt } : undefined;
+}
+
+async function hasStoredPlatformFeeReceipt(transaction, db, employerId, taskId, path) {
+  return Boolean(await findStoredPlatformFeeReceipt(
+    (reference) => transaction.get(reference),
+    db,
+    employerId,
+    taskId,
+    path
+  ));
 }
 
 async function ensurePlatformFee({ request, db, claims }) {
@@ -1551,15 +1566,36 @@ async function reviewPlatformFee({ request, db, claims }) {
     const snapshot = await transaction.get(feeRef);
     if (!snapshot.exists) throw new ApiError(404, "Service-fee record not found.");
     const fee = snapshot.data();
-    if (fee.status !== "submitted_for_review") throw new ApiError(409, "Only a submitted service fee can be reviewed.");
+    const submittedForReview = fee.status === "submitted_for_review";
+    const receiptPath = typeof fee.receiptPath === "string" && fee.receiptPath
+      ? fee.receiptPath
+      : firestorePlatformFeeReceiptPath(taskId);
+    const uploadedReceipt = submittedForReview
+      ? undefined
+      : await findStoredPlatformFeeReceipt(
+        (reference) => transaction.get(reference),
+        db,
+        fee.employerId,
+        taskId,
+        receiptPath
+      );
+    if (!submittedForReview && !uploadedReceipt) {
+      throw new ApiError(409, "A complete uploaded service-fee receipt is required before review.");
+    }
     const employerRef = decision === "verified" ? db.collection("users").doc(fee.employerId) : undefined;
     const employerSnapshot = employerRef ? await transaction.get(employerRef) : undefined;
     const currentCount = employerSnapshot?.exists && Number.isInteger(employerSnapshot.data().unsettledPlatformFeeCount)
       ? employerSnapshot.data().unsettledPlatformFeeCount
       : 0;
+    const receiptReviewFields = uploadedReceipt ? {
+      receiptPath: uploadedReceipt.path,
+      submittedAt: fee.submittedAt || uploadedReceipt.uploadedAt || now,
+      transactionReference: fee.transactionReference || null,
+      reviewedReceiptVersion: uploadedReceipt.version || null
+    } : {};
     const update = decision === "verified"
-      ? { status: "verified", verifiedAt: now, reviewedAt: now, reviewedBy: claims.uid, verifiedCollectedCentavos: fee.feeCentavos, updatedAt: now }
-      : { status: "rejected", reviewedAt: now, reviewedBy: claims.uid, rejectionReason: reason, updatedAt: now };
+      ? { ...receiptReviewFields, status: "verified", verifiedAt: now, reviewedAt: now, reviewedBy: claims.uid, verifiedCollectedCentavos: fee.feeCentavos, updatedAt: now }
+      : { ...receiptReviewFields, status: "rejected", reviewedAt: now, reviewedBy: claims.uid, rejectionReason: reason, updatedAt: now };
     update.auditHistory = FieldValue.arrayUnion(buildFeeAuditEntry({
       action: decision === "verified" ? "payment_verified" : "payment_rejected",
       status: decision,
@@ -2182,8 +2218,28 @@ function createServer() {
     return { payments: withIds(snapshot) };
   }));
   app.get("/api/admin/platform-fees/submitted", route("superadmin", async ({ db }) => {
-    const snapshot = await db.collection("platformFees").where("status", "==", "submitted_for_review").limit(100).get();
-    const fees = withIds(snapshot);
+    const snapshot = await db.collection("platformFees").limit(100).get();
+    const candidateFees = withIds(snapshot);
+    const reviewableFees = await Promise.all(candidateFees.map(async (fee) => {
+      if (fee.status === "submitted_for_review") return fee;
+      if (!["pending_payment", "rejected", "overdue"].includes(fee.status)) return null;
+      const taskId = fee.taskId || fee.id;
+      const receipt = await findStoredPlatformFeeReceipt(
+        (reference) => reference.get(),
+        db,
+        fee.employerId,
+        taskId,
+        firestorePlatformFeeReceiptPath(taskId)
+      );
+      if (!receipt || fee.reviewedReceiptVersion === receipt.version) return null;
+      return {
+        ...fee,
+        receiptPath: receipt.path,
+        submittedAt: fee.submittedAt || receipt.uploadedAt || fee.updatedAt,
+        receiptUploadedDirectly: true
+      };
+    }));
+    const fees = reviewableFees.filter(Boolean);
     const employerIds = [...new Set(fees.map((fee) => fee.employerId).filter(Boolean))];
     const payerProfiles = employerIds.length
       ? await db.getAll(...employerIds.map((employerId) => db.collection("users").doc(employerId)))
@@ -2230,4 +2286,4 @@ if (require.main === module) {
   createServer().listen(port, "0.0.0.0", () => console.log(`TaskLink admin API listening on ${port}`));
 }
 
-module.exports = { ApiError, allowedOrigins, createServer, firebaseOptions, portalTasksPage };
+module.exports = { ApiError, allowedOrigins, createServer, findStoredPlatformFeeReceipt, firebaseOptions, firestorePlatformFeeReceiptPath, portalTasksPage };
