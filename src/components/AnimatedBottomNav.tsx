@@ -87,15 +87,16 @@ export function AnimatedBottomNav({ active, role }: { active: BottomNavKey; role
           ) : null}
           {navItems.map((item) => {
             const selected = item.key === visualActive;
+            const label = item.key === "jobs" && role === "client" ? "Tasks" : item.label;
             const route = item.key === "home"
               ? role === "client" ? "/client-dashboard" : "/worker-dashboard"
               : item.key === "jobs"
-                ? role === "client" ? "/post-task" : "/jobs"
+                ? role === "client" ? "/client-tasks" : "/jobs"
                 : item.route;
             return (
               <View key={item.key} style={styles.navSlot}>
                 <Pressable
-                  accessibilityLabel={item.label}
+                  accessibilityLabel={label}
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                   onPressIn={Keyboard.dismiss}
@@ -108,7 +109,7 @@ export function AnimatedBottomNav({ active, role }: { active: BottomNavKey; role
                   style={({ pressed }) => [styles.navItem, pressed && styles.pressed]}
                 >
                   <BottomNavIcon name={item.key} color={selected ? ACTIVE_COLOR : INACTIVE_COLOR} />
-                  <Text style={[styles.navLabel, selected && styles.navLabelActive]}>{item.label}</Text>
+                  <Text style={[styles.navLabel, selected && styles.navLabelActive]}>{label}</Text>
                 </Pressable>
               </View>
             );

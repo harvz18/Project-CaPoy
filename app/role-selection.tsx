@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
     marginBottom: 36
   },
   title: {
-    color: palette.textStrong,
+    color: palette.primary,
     fontSize: 20,
     lineHeight: 28,
     fontWeight: "700",

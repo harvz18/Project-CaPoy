@@ -474,7 +474,7 @@ const styles = StyleSheet.create({
     justifyContent: "center"
   },
   backButton: { position: "absolute", left: 8, minWidth: 48, minHeight: 44, alignItems: "center", justifyContent: "center", zIndex: 1 },
-  headerTitle: { maxWidth: "68%", color: palette.text, fontSize: 20, lineHeight: 28, fontWeight: "800", textAlign: "center" },
+  headerTitle: { maxWidth: "68%", color: palette.primary, fontSize: 20, lineHeight: 28, fontWeight: "800", textAlign: "center" },
   content: { padding: 14, gap: 14 },
   notFound: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   summaryCard: { padding: 16, borderRadius: 14, backgroundColor: palette.surface, borderWidth: 1, borderColor: "rgba(189,201,198,0.55)", gap: 10 },

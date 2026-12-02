@@ -1209,7 +1209,7 @@ const styles = StyleSheet.create({
     justifyContent: "center"
   },
   backText: { color: palette.primary, fontSize: 13, lineHeight: 18, fontWeight: "900" },
-  headerTitle: { maxWidth: "68%", color: palette.textStrong, fontSize: 20, lineHeight: 28, fontWeight: "800", textAlign: "center" },
+  headerTitle: { maxWidth: "68%", color: palette.primary, fontSize: 20, lineHeight: 28, fontWeight: "800", textAlign: "center" },
   avatarText: { color: "#684000", fontWeight: "900" },
   content: { paddingBottom: 132 },
   notFound: { flex: 1, padding: 24, alignItems: "center", justifyContent: "center", gap: 16 },

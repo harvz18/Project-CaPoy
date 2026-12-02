@@ -69,7 +69,7 @@ function ProtectedNavigator() {
   const activeBottomTab = isChatThread ? undefined : getActiveBottomTab(route);
   const authRoutes = ["index", "login", "register"];
   const publicRoutes = [...authRoutes, "help", "recover-account"];
-  const clientOnlyRoutes = ["client-dashboard", "post-task"];
+  const clientOnlyRoutes = ["client-dashboard", "client-tasks", "post-task"];
   const workerOnlyRoutes = ["worker-dashboard", "jobs"];
   const staffRoutes = ["admin", "superadmin"];
   const initialIdentitySubmissionRequired = (currentUser?.role === "client" || currentUser?.role === "worker")
@@ -200,7 +200,7 @@ function ProtectedNavigator() {
           headerStyle: { backgroundColor: colors.background },
           headerShadowVisible: false,
           headerTintColor: colors.text,
-          headerTitleStyle: { fontWeight: "800" },
+          headerTitleStyle: { color: colors.primary, fontWeight: "800" },
           contentStyle: { backgroundColor: colors.background }
         }}
       >
@@ -214,7 +214,14 @@ function ProtectedNavigator() {
         <Stack.Screen name="identity-verification" options={{ animation: "none", title: "Identity verification" }} />
         <Stack.Screen name="worker-dashboard" options={{ animation: "none", title: "Worker Dashboard" }} />
         <Stack.Screen name="client-dashboard" options={{ animation: "none", title: "Client Dashboard" }} />
-        <Stack.Screen name="post-task" options={{ animation: "none", title: "Post Task" }} />
+        <Stack.Screen name="client-tasks" options={{ animation: "none", title: "My Tasks" }} />
+        <Stack.Screen name="post-task" options={{
+          animation: "none",
+          contentStyle: { backgroundColor: "transparent" },
+          gestureEnabled: false,
+          presentation: "transparentModal",
+          title: "Post Task"
+        }} />
         <Stack.Screen name="edit-task/[id]" options={{ title: "Edit Task" }} />
         <Stack.Screen name="jobs" options={{ animation: "none", title: "Nearby Jobs" }} />
         <Stack.Screen name="task/[id]" options={{ title: "Job Details" }} />
@@ -256,7 +263,7 @@ function ProtectedNavigator() {
 
 function getActiveBottomTab(route?: string): BottomNavKey | undefined {
   if (route === "client-dashboard" || route === "worker-dashboard") return "home";
-  if (route === "post-task" || route === "jobs") return "jobs";
+  if (route === "client-tasks" || route === "jobs") return "jobs";
   if (route === "chat") return "chat";
   if (route === "profile") return "profile";
   return undefined;

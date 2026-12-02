@@ -144,7 +144,7 @@ const localStyles = StyleSheet.create({
   backArrow: { color: "#005C55", fontSize: 28, lineHeight: 28, fontWeight: "400" },
   backText: { color: "#005C55", fontSize: 14, fontWeight: "900" },
   headingRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  heading: { fontSize: 28, lineHeight: 34, fontWeight: "900", color: "#181C1C" },
+  heading: { fontSize: 28, lineHeight: 34, fontWeight: "900", color: "#005C55" },
   meta: { color: "#596562", marginTop: 2 },
   link: { color: "#005C55", fontWeight: "900" },
   sectionTitle: { color: "#181C1C", fontSize: 17, fontWeight: "900", marginBottom: 6 },

@@ -1255,6 +1255,43 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // In-progress task forms are private employer records. They never become
+    // marketplace-visible and are removed in the same batch that publishes a
+    // task, preventing a successful post from leaving a duplicate draft.
+    match /taskDrafts/{draftId} {
+      allow read: if hasRole('client') && resource.data.clientId == request.auth.uid;
+      allow create: if hasRole('client')
+        && request.resource.data.clientId == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+          'clientId', 'formData', 'currentStep', 'completionPercent', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.formData is map
+        && request.resource.data.currentStep is int
+        && request.resource.data.currentStep >= 0
+        && request.resource.data.currentStep <= 3
+        && request.resource.data.completionPercent is int
+        && request.resource.data.completionPercent >= 0
+        && request.resource.data.completionPercent <= 100
+        && request.resource.data.createdAt is string
+        && request.resource.data.updatedAt is string;
+      allow update: if hasRole('client')
+        && resource.data.clientId == request.auth.uid
+        && request.resource.data.clientId == request.auth.uid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.keys().hasOnly([
+          'clientId', 'formData', 'currentStep', 'completionPercent', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.formData is map
+        && request.resource.data.currentStep is int
+        && request.resource.data.currentStep >= 0
+        && request.resource.data.currentStep <= 3
+        && request.resource.data.completionPercent is int
+        && request.resource.data.completionPercent >= 0
+        && request.resource.data.completionPercent <= 100
+        && request.resource.data.updatedAt is string;
+      allow delete: if hasRole('client') && resource.data.clientId == request.auth.uid;
+    }
+
     match /tasks/{taskId} {
       allow read: if isAdmin();
       allow read: if hasEnabledAccount() && resource.data.status in ['Finding Workers', 'Applied'];

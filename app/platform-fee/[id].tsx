@@ -196,7 +196,7 @@ const styles = StyleSheet.create({
   content: { gap: 14, padding: 18 },
   back: { color: "#005C55", fontWeight: "900" },
   card: { backgroundColor: "#FFF", borderColor: "#BDC9C6", borderRadius: 14, borderWidth: 1, gap: 12, padding: 16 },
-  title: { color: "#181C1C", fontSize: 22, fontWeight: "900" },
+  title: { color: "#005C55", fontSize: 22, fontWeight: "900" },
   sub: { color: "#3E4947" },
   row: { flexDirection: "row", justifyContent: "space-between", gap: 12 },
   label: { color: "#3E4947", flex: 1 },

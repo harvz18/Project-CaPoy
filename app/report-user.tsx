@@ -105,7 +105,7 @@ const styles = StyleSheet.create({
   back: { alignSelf: "flex-start", paddingVertical: 8, paddingRight: 16 },
   backText: { color: colors.primary, fontWeight: "800" },
   eyebrow: { color: colors.primary, fontSize: 11, fontWeight: "900", letterSpacing: 1.2 },
-  title: { color: colors.text, fontSize: 26, fontWeight: "900" },
+  title: { color: colors.primary, fontSize: 26, fontWeight: "900" },
   subtitle: { color: colors.muted, lineHeight: 20 },
   card: { marginTop: 18, padding: 18, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: "#FFFFFF", gap: 12 },
   label: { color: colors.text, fontWeight: "800" },

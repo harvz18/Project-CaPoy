@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
   },
   avatarText: { color: palette.primaryDark },
   headerCopy: { flex: 1, minWidth: 0, paddingRight: 12 },
-  contactName: { color: palette.text },
+  contactName: { color: palette.primaryDark },
   taskTitle: { color: palette.muted },
   messageListView: { flex: 1 },
   messageList: { flexGrow: 1, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16 },

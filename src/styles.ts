@@ -39,7 +39,7 @@ export const styles = StyleSheet.create({
   },
   heading: {
     ...typography.sectionTitle,
-    color: colors.text,
+    color: colors.primary,
     marginBottom: spacing.md
   },
   heroTitle: {

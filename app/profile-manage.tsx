@@ -939,7 +939,7 @@ const styles = StyleSheet.create({
   embeddedContent: { padding: 12, paddingTop: 0, gap: 12 },
   managementHeader: { minHeight: 56, paddingHorizontal: 8, flexDirection: "row", alignItems: "center", backgroundColor: palette.surface, borderBottomWidth: 1, borderBottomColor: "#EDF1EF" },
   managementHeaderButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },
-  managementHeaderTitle: { flex: 1, color: palette.textStrong, fontSize: 20, lineHeight: 26, fontWeight: "700", textAlign: "center" },
+  managementHeaderTitle: { flex: 1, color: palette.primary, fontSize: 20, lineHeight: 26, fontWeight: "700", textAlign: "center" },
   avatarText: { color: palette.secondary, fontWeight: "900" },
   content: { padding: 16, paddingTop: 24, gap: 16 },
   profileCard: { padding: 24, borderRadius: 12, borderWidth: 1, borderColor: "rgba(189,201,198,0.35)", backgroundColor: palette.surface, shadowColor: "#000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.05, shadowRadius: 12, elevation: 2 },

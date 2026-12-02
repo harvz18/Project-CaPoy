@@ -186,7 +186,7 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, width: "100%", maxWidth: 520, alignSelf: "center", padding: spacing.xl, gap: spacing.md },
   iconWrap: { width: 56, height: 56, alignItems: "center", justifyContent: "center", borderRadius: 28, backgroundColor: colors.infoLight },
   eyebrow: { color: colors.primary, fontSize: 11, fontWeight: "900", letterSpacing: 1.1 },
-  title: { color: colors.text, fontSize: 27, lineHeight: 34, fontWeight: "900" },
+  title: { color: colors.primary, fontSize: 27, lineHeight: 34, fontWeight: "900" },
   copy: { color: colors.muted, fontSize: 15, lineHeight: 22 },
   notice: { flexDirection: "row", gap: spacing.sm, padding: spacing.md, borderWidth: 1, borderColor: "#8ED9CF", borderRadius: radii.md, backgroundColor: "#F2FFFC" },
   noticeText: { flex: 1, color: colors.muted, fontSize: 12, lineHeight: 18 },
