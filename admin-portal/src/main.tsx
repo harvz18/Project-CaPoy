@@ -52,6 +52,7 @@ import {
   loadPortalPage,
   loadPendingVerifications,
   loadProfilesById,
+  loadSubmittedPayments,
   loadSubmittedPlatformFees,
   getPlatformFeeReceiptUrl,
   loadAuditLogPage,
@@ -148,6 +149,41 @@ function taskTitle(task?: Task) {
   return task?.title || "Untitled task";
 }
 type Notice = { tone: "success" | "error"; message: string } | null;
+type StaffNotification = {
+  id: string;
+  title: string;
+  message: string;
+  occurredAt?: unknown;
+  destination: string;
+};
+
+function readableLabel(value?: string) {
+  if (!value) return "Update";
+  return value
+    .replace(/[_-]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function notificationStorageKey(scope: Scope, userId?: string) {
+  return `tasklink-staff-notifications-seen:${scope}:${userId || "unknown"}`;
+}
+
+function storedNotificationSeenAt(key: string) {
+  try {
+    const value = Number(window.localStorage.getItem(key));
+    return Number.isFinite(value) ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function storeNotificationSeenAt(key: string, value: number) {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // Notification read state is local convenience only. The portal remains usable without storage.
+  }
+}
 type AnalyticsReport = Omit<RevenueAnalyticsReport, "daily"> & {
   accounts: { employers: number; taskers: number; active: number; restricted: number };
   verification: { pending: number; approved: number; rejected: number; resubmission: number };
@@ -348,14 +384,136 @@ function Portal({ scope }: { scope: Scope }) {
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<StaffNotification[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationsError, setNotificationsError] = useState("");
+  const seenNotificationsKey = notificationStorageKey(scope, user?.uid);
+  const [notificationsSeenAt, setNotificationsSeenAt] = useState(() => storedNotificationSeenAt(seenNotificationsKey));
   const navigation = scope === "superadmin" ? superNavigation : adminNavigation;
   const validSection = navigation.some(([id]) => id === section)
     ? section
     : "dashboard";
+
+  const refreshNotifications = useCallback(async () => {
+    setNotificationsLoading(true);
+    setNotificationsError("");
+    try {
+      const listOptions = { page: 1, pageSize: 6, direction: "desc" as const };
+      const [taskPage, userPage] = await Promise.all([
+        loadPortalPage<Task>("tasks", listOptions),
+        loadPortalPage<Profile>("users", listOptions),
+      ]);
+      const updates: StaffNotification[] = [
+        ...taskPage.items.map((task) => ({
+          id: `task:${task.id}`,
+          title: `Task ${readableLabel(task.status)}`,
+          message: `${taskTitle(task)}${task.category ? ` · ${task.category}` : ""}`,
+          occurredAt: task.updatedAt || task.createdAt,
+          destination: "tasks",
+        })),
+        ...userPage.items.map((profile) => ({
+          id: `user:${profile.id}`,
+          title: "Account update",
+          message: `${profile.fullName || "A TaskLink user"} joined as ${roleLabel(profile.role)}.`,
+          occurredAt: profile.createdAt,
+          destination: "users",
+        })),
+      ];
+
+      if (scope === "superadmin") {
+        const [verificationRequests, platformFees, payments, reports, audit] = await Promise.all([
+          loadPendingVerifications(),
+          loadSubmittedPlatformFees(),
+          loadSubmittedPayments(),
+          loadPortalPage<ViolationReport>("reports", listOptions),
+          loadAuditLogPage({ direction: "desc", pageSize: 6 }),
+        ]);
+        updates.push(
+          ...verificationRequests.map((request) => ({
+            id: `verification:${request.id}`,
+            title: "Identity verification needs review",
+            message: "A user submitted identity documents for review.",
+            occurredAt: request.submittedAt,
+            destination: "verifications",
+          })),
+          ...platformFees.map((fee) => ({
+            id: `service-fee:${fee.id}`,
+            title: "TASKLINK fee receipt submitted",
+            message: `${fee.payerFirstName || "An employer"} submitted a receipt${fee.taskTitle ? ` for ${fee.taskTitle}` : ""}.`,
+            occurredAt: fee.submittedAt || fee.updatedAt || fee.createdAt,
+            destination: "financial",
+          })),
+          ...payments.map((payment) => ({
+            id: `worker-payment:${payment.id}`,
+            title: "Worker payment evidence submitted",
+            message: `Task payment ${readableLabel(payment.paymentStatus || "requires review")}.`,
+            occurredAt: payment.updatedAt || payment.createdAt,
+            destination: "financial",
+          })),
+          ...reports.items.map((report) => ({
+            id: `report:${report.id}`,
+            title: "Violation report update",
+            message: `${readableLabel(report.category || "Safety")} report is ${readableLabel(report.status || "open")}.`,
+            occurredAt: report.createdAt,
+            destination: "reports",
+          })),
+          ...audit.items.map((entry) => ({
+            id: `audit:${entry.id}`,
+            title: `System update: ${readableLabel(entry.action)}`,
+            message: entry.targetType ? `Recorded for ${readableLabel(entry.targetType)}.` : "A staff action was recorded.",
+            occurredAt: entry.createdAt,
+            destination: "audit",
+          })),
+        );
+      }
+      setNotifications(
+        updates
+          .sort((left, right) => timestamp(right.occurredAt) - timestamp(left.occurredAt))
+          .slice(0, 20),
+      );
+    } catch (failure) {
+      setNotificationsError(errorText(failure));
+    } finally {
+      setNotificationsLoading(false);
+    }
+  }, [scope]);
+
+  const markNotificationsSeen = useCallback(() => {
+    const now = Date.now();
+    setNotificationsSeenAt(now);
+    storeNotificationSeenAt(seenNotificationsKey, now);
+  }, [seenNotificationsKey]);
+
+  const toggleNotifications = useCallback(() => {
+    if (!notificationsOpen) {
+      markNotificationsSeen();
+      void refreshNotifications();
+    }
+    setNotificationsOpen((isOpen) => !isOpen);
+  }, [markNotificationsSeen, notificationsOpen, refreshNotifications]);
+
+  const openNotification = useCallback((notification: StaffNotification) => {
+    markNotificationsSeen();
+    setNotificationsOpen(false);
+    navigate(`/${scope}/${notification.destination}`);
+  }, [markNotificationsSeen, navigate, scope]);
+
   useEffect(() => {
     if (section !== validSection)
       navigate(`/${scope}/${validSection}`, { replace: true });
   }, [section, validSection, navigate, scope]);
+  useEffect(() => {
+    setNotificationsSeenAt(storedNotificationSeenAt(seenNotificationsKey));
+  }, [seenNotificationsKey]);
+  useEffect(() => {
+    void refreshNotifications();
+    const refreshInterval = window.setInterval(() => void refreshNotifications(), 60_000);
+    return () => window.clearInterval(refreshInterval);
+  }, [refreshNotifications]);
+  const unreadNotificationCount = notifications.filter(
+    (notification) => timestamp(notification.occurredAt) > notificationsSeenAt,
+  ).length;
   return (
     <div className="portal-shell">
       <aside className={`sidebar ${menuOpen ? "open" : ""}`}>
@@ -417,9 +575,27 @@ function Portal({ scope }: { scope: Scope }) {
             <ShieldCheck size={17} />
             <span>{scope === "superadmin" ? "Superadmin" : "Admin"}</span>
           </div>
-          <button className="icon-button notification-button" aria-label="Notifications">
-            <Bell size={18} /><span aria-hidden="true" />
+          <button
+            className="icon-button notification-button"
+            aria-label={`Notifications${unreadNotificationCount ? ` (${unreadNotificationCount} new)` : ""}`}
+            aria-expanded={notificationsOpen}
+            aria-controls="staff-notifications"
+            onClick={toggleNotifications}
+          >
+            <Bell size={18} />
+            {unreadNotificationCount ? <span aria-hidden="true" /> : null}
           </button>
+          {notificationsOpen ? (
+            <NotificationPanel
+              notifications={notifications}
+              loading={notificationsLoading}
+              error={notificationsError}
+              refresh={refreshNotifications}
+              openNotification={openNotification}
+              close={() => setNotificationsOpen(false)}
+              markSeen={markNotificationsSeen}
+            />
+          ) : null}
         </header>
         {notice ? (
           <NoticeBanner notice={notice} onClose={() => setNotice(null)} />
@@ -427,6 +603,72 @@ function Portal({ scope }: { scope: Scope }) {
         <Page section={validSection} scope={scope} notify={setNotice} />
       </main>
     </div>
+  );
+}
+
+function NotificationPanel({
+  notifications,
+  loading,
+  error,
+  refresh,
+  openNotification,
+  close,
+  markSeen,
+}: {
+  notifications: StaffNotification[];
+  loading: boolean;
+  error: string;
+  refresh: () => Promise<void>;
+  openNotification: (notification: StaffNotification) => void;
+  close: () => void;
+  markSeen: () => void;
+}) {
+  return (
+    <section id="staff-notifications" className="notification-popover" role="dialog" aria-label="Portal notifications">
+      <header className="notification-popover-head">
+        <div>
+          <h2>Notifications</h2>
+          <p>Latest updates from your authorized queues.</p>
+        </div>
+        <button className="icon-button" type="button" onClick={close} aria-label="Close notifications">
+          <X size={17} />
+        </button>
+      </header>
+      <div className="notification-popover-actions">
+        <button className="text-button" type="button" onClick={markSeen}>Mark all read</button>
+        <button className="text-button" type="button" onClick={() => void refresh()} disabled={loading}>
+          {loading ? "Refreshing…" : "Refresh"}
+        </button>
+      </div>
+      {error ? (
+        <div className="notification-error" role="status">
+          <p>{error}</p>
+          <button className="text-button" type="button" onClick={() => void refresh()} disabled={loading}>Try again</button>
+        </div>
+      ) : null}
+      {loading && !notifications.length ? <div className="notification-empty">Loading updates…</div> : null}
+      {!loading && !error && !notifications.length ? <div className="notification-empty">No new portal updates right now.</div> : null}
+      {notifications.length ? (
+        <div className="notification-list">
+          {notifications.map((notification) => (
+            <button
+              key={notification.id}
+              type="button"
+              className="notification-item"
+              onClick={() => openNotification(notification)}
+            >
+              <span>
+                <strong>{notification.title}</strong>
+                <small>{notification.message}</small>
+              </span>
+              <time dateTime={timestamp(notification.occurredAt) ? new Date(timestamp(notification.occurredAt)).toISOString() : undefined}>
+                {date(notification.occurredAt)}
+              </time>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </section>
   );
 }
 
