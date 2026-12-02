@@ -1,6 +1,27 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { createServer } = require("../server");
+const { cashPinSecret, createServer } = require("../server");
+
+test("cash confirmation falls back to a stable server-only key when Render has not synced its dedicated secret", () => {
+  const originalPinSecret = process.env.CASH_PAYMENT_PIN_SECRET;
+  const originalServiceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  try {
+    delete process.env.CASH_PAYMENT_PIN_SECRET;
+    process.env.FIREBASE_SERVICE_ACCOUNT_JSON = '{"project_id":"tasklink-fb027","private_key":"test-only-service-credential"}';
+    const first = cashPinSecret();
+    const second = cashPinSecret();
+    assert.equal(first, second);
+    assert.ok(first.length >= 32);
+
+    process.env.CASH_PAYMENT_PIN_SECRET = "explicit-cash-confirmation-secret-that-is-long-enough";
+    assert.equal(cashPinSecret(), process.env.CASH_PAYMENT_PIN_SECRET);
+  } finally {
+    if (originalPinSecret === undefined) delete process.env.CASH_PAYMENT_PIN_SECRET;
+    else process.env.CASH_PAYMENT_PIN_SECRET = originalPinSecret;
+    if (originalServiceAccount === undefined) delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    else process.env.FIREBASE_SERVICE_ACCOUNT_JSON = originalServiceAccount;
+  }
+});
 
 test("health is public and protected API data requires a bearer token", async () => {
   const server = createServer().listen(0, "127.0.0.1");

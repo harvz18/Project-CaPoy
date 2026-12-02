@@ -1,4 +1,5 @@
 const express = require("express");
+const { createHash } = require("node:crypto");
 const { cert, getApps, initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { FieldValue, getFirestore } = require("firebase-admin/firestore");
@@ -323,9 +324,26 @@ async function getTaskFeeProgressionEligibility({ request, db, claims }) {
   return { allowed: true, message: "TASKLINK service-fee review does not block task progress." };
 }
 
+function fallbackCashPinSecret() {
+  const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (typeof serviceAccount !== "string" || !serviceAccount.trim()) return "";
+  // The Admin credential is already mandatory for every protected API route.
+  // Domain separation keeps this PIN key distinct from any Firebase use and
+  // avoids an outage if an existing Render service has not yet synced its
+  // generated CASH_PAYMENT_PIN_SECRET.
+  return createHash("sha256")
+    .update(`tasklink-cash-confirmation-v1|${serviceAccount.trim()}`)
+    .digest("base64url");
+}
+
 function cashPinSecret() {
   try {
-    return requireCashPinSecret();
+    const configuredSecret = process.env.CASH_PAYMENT_PIN_SECRET;
+    return requireCashPinSecret(
+      typeof configuredSecret === "string" && configuredSecret.trim().length >= 32
+        ? configuredSecret
+        : fallbackCashPinSecret()
+    );
   } catch (error) {
     throw new ApiError(503, error instanceof Error ? error.message : "Cash payment confirmation is not configured.");
   }
@@ -2349,4 +2367,4 @@ if (require.main === module) {
   createServer().listen(port, "0.0.0.0", () => console.log(`TaskLink admin API listening on ${port}`));
 }
 
-module.exports = { ApiError, allowedOrigins, createServer, findStoredPlatformFeeReceipt, firebaseOptions, firestorePlatformFeeReceiptPath, portalTasksPage };
+module.exports = { ApiError, allowedOrigins, cashPinSecret, createServer, findStoredPlatformFeeReceipt, firebaseOptions, firestorePlatformFeeReceiptPath, portalTasksPage };
