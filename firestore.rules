@@ -1545,7 +1545,8 @@ service cloud.firestore {
             || (party == 'client'
               && task(taskId).paymentMethod == 'GCash link'
               && task(taskId).status == 'Finished'
-              && task(taskId).paymentStatus == 'Pending'))
+              && task(taskId).paymentStatus == 'Pending')
+            || (party == 'platform-fee' && task(taskId).clientId == request.auth.uid))
           && ((party == 'client' && task(taskId).paymentStatus == 'Pending')
             || (party == 'worker'
               && task(taskId).paymentStatus != 'Verified')

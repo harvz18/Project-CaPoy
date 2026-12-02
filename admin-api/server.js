@@ -2183,7 +2183,16 @@ function createServer() {
   }));
   app.get("/api/admin/platform-fees/submitted", route("superadmin", async ({ db }) => {
     const snapshot = await db.collection("platformFees").where("status", "==", "submitted_for_review").limit(100).get();
-    return { fees: withIds(snapshot) };
+    const fees = withIds(snapshot);
+    const employerIds = [...new Set(fees.map((fee) => fee.employerId).filter(Boolean))];
+    const payerProfiles = employerIds.length
+      ? await db.getAll(...employerIds.map((employerId) => db.collection("users").doc(employerId)))
+      : [];
+    const payerFirstNames = Object.fromEntries(payerProfiles.map((profile) => {
+      const fullName = typeof profile.data().fullName === "string" ? profile.data().fullName.trim() : "";
+      return [profile.id, fullName.split(/\s+/)[0] || "User"];
+    }));
+    return { fees: fees.map((fee) => ({ ...fee, payerFirstName: payerFirstNames[fee.employerId] || "User" })) };
   }));
   app.get("/api/admin/moderation/users", route("superadmin", async ({ db }) => {
     const users = await db.collection("users").where("role", "in", ["client", "worker"]).get();

@@ -52,13 +52,11 @@ import {
   loadPortalPage,
   loadPendingVerifications,
   loadProfilesById,
-  loadSubmittedPayments,
   loadSubmittedPlatformFees,
   getPlatformFeeReceiptUrl,
   loadAuditLogPage,
   loadTasksById,
   PortalList,
-  reviewPayment,
   reviewPlatformFee,
   reviewVerification,
   reviewVerificationDocument,
@@ -68,7 +66,6 @@ import {
 import {
   AuditLog,
   BasicDashboardCounts,
-  Payment,
   PlatformFee,
   RevenueAnalyticsRangePreset,
   RevenueAnalyticsReport,
@@ -452,7 +449,7 @@ function Page({
   if (scope === "superadmin" && section === "tasks") return <TasksPage scope="superadmin" />;
   if (scope === "superadmin" && section === "applications") return <ApplicationsPage />;
   if (scope === "superadmin" && section === "verifications") return <VerificationPage notify={notify} />;
-  if (scope === "superadmin" && section === "financial") return <FinancialReviewPage notify={notify} />;
+  if (scope === "superadmin" && section === "financial") return <FinancialPage notify={notify} />;
   if (scope === "superadmin" && section === "feedback") return <FeedbackPage />;
   if (scope === "superadmin" && section === "reports") return <ReportsPage notify={notify} />;
   if (scope === "superadmin" && section === "audit") return <AuditPage />;
@@ -464,21 +461,26 @@ function php(centavos: number) {
   return `₱${(centavos / 100).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+function compactPhp(centavos: number) {
+  const pesos = centavos / 100;
+  if (Math.abs(pesos) >= 1_000_000) return `₱${(pesos / 1_000_000).toFixed(1)}M`;
+  if (Math.abs(pesos) >= 1_000) return `₱${(pesos / 1_000).toFixed(1)}k`;
+  return `₱${pesos.toLocaleString("en-PH", { maximumFractionDigits: 0 })}`;
+}
+
 function RevenuePage() {
   const [analytics, setAnalytics] = useState<RevenueAnalyticsReport | null>(null);
-  const [preset, setPreset] = useState<RevenueAnalyticsRangePreset>("7d");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
     setLoading(true); setError("");
-    try { setAnalytics(await getRevenueAnalytics(preset)); }
+    try { setAnalytics(await getRevenueAnalytics("30d")); }
     catch (failure) { setError(errorText(failure)); }
     finally { setLoading(false); }
-  }, [preset]);
+  }, []);
   useEffect(() => { void load(); }, [load]);
   return <div className="page-stack">
     <div className="page-heading"><div><h2>TASKLINK service-fee revenue</h2><p>Only administrator-verified service fees count as collected revenue. Worker wages and unverified receipts are excluded.</p></div><button className="button secondary" onClick={() => void load()} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>
-    <div className="row-actions">{(["1d", "3d", "7d", "30d"] as RevenueAnalyticsRangePreset[]).map((value) => <button key={value} className={`button ${preset === value ? "primary" : "secondary"}`} onClick={() => setPreset(value)} disabled={loading}>{value === "1d" ? "1 day" : value === "3d" ? "3 days" : value === "7d" ? "1 week" : "1 month"}</button>)}</div>
     {loading && !analytics ? <SkeletonCards /> : null}
     {error && !analytics ? <ErrorState message={error} retry={() => void load()} /> : null}
     {analytics ? <>
@@ -626,9 +628,11 @@ function OperationsDashboard({ scope }: { scope: Scope }) {
       <Metric label="Completed tasks" value={report.activity.completed} icon={<CheckCircle2 />} />
       <Metric label="Pending verifications" value={report.verification.pending} icon={<ClipboardCheck />} onClick={scope === "superadmin" ? () => navigate("/superadmin/verifications") : undefined} />
       <Metric label="Applications" value={report.activity.applications} icon={<FileText />} onClick={scope === "superadmin" ? () => navigate("/superadmin/applications") : undefined} />
+      <Metric label="Verified service-fee revenue" value={php(report.revenue.netRetainedRevenueCentavos)} icon={<TrendingUp />} onClick={scope === "superadmin" ? () => navigate("/superadmin/financial") : undefined} />
     </section>
     <section className="dashboard-grid">
       <Panel title="Completed tasks over time" description="Completed lifecycle events in the selected period."><MiniBarChart values={report.daily.map((row) => ({ label: row.date.slice(5), value: row.completed }))} empty="No completed tasks in this period." /></Panel>
+      <Panel title="Verified service-fee revenue" description="Net retained TASKLINK revenue after recorded refunds or credits."><MiniBarChart values={report.daily.map((row) => ({ label: row.date.slice(5), value: row.netRetainedRevenueCentavos }))} formatValue={compactPhp} empty="No verified service-fee revenue in this period." /></Panel>
       <Panel title="Task status distribution" description="Current status of all TaskLink tasks."><StatusDistribution statuses={report.taskInventory.byStatus} /></Panel>
       <Panel title={scope === "superadmin" ? "Governance queue" : "Operational backlog"} description={scope === "superadmin" ? "Open records needing authorized review." : "Read-only workload indicators."}><QueueSummary report={report} scope={scope} navigate={navigate} /></Panel>
       <Panel title="Most requested categories" description="Live task-posting demand in the selected period."><HorizontalBars values={report.activity.byCategory.map((item) => ({ label: item.category, value: item.count }))} empty="No task postings in this period." /></Panel>
@@ -636,10 +640,10 @@ function OperationsDashboard({ scope }: { scope: Scope }) {
   </div>;
 }
 
-function MiniBarChart({ values, empty }: { values: Array<{ label: string; value: number }>; empty: string }) {
+function MiniBarChart({ values, empty, formatValue = String }: { values: Array<{ label: string; value: number }>; empty: string; formatValue?: (value: number) => string }) {
   const max = Math.max(...values.map((item) => item.value), 0);
   if (!max) return <EmptyState title={empty} />;
-  return <div className="mini-bars" aria-label="Bar chart">{values.map((item) => <div className="mini-bar-item" key={item.label}><span className="mini-bar-value">{item.value}</span><div className="mini-bar-track"><i style={{ height: `${Math.max(7, (item.value / max) * 100)}%` }} /></div><small>{item.label}</small></div>)}</div>;
+  return <div className="mini-bars" aria-label="Bar chart">{values.map((item) => <div className="mini-bar-item" key={item.label}><span className="mini-bar-value">{formatValue(item.value)}</span><div className="mini-bar-track"><i style={{ height: `${Math.max(7, (item.value / max) * 100)}%` }} /></div><small>{item.label}</small></div>)}</div>;
 }
 function HorizontalBars({ values, empty }: { values: Array<{ label: string; value: number }>; empty: string }) {
   const max = Math.max(...values.map((item) => item.value), 0);
@@ -661,14 +665,13 @@ function QueueSummary({ report, scope, navigate }: { report: AnalyticsReport; sc
 }
 
 function AnalyticsPage({ kind }: { kind: "tasks" | "users" | "categories" }) {
-  const [preset, setPreset] = useState<RevenueAnalyticsRangePreset>("30d");
-  const { report, loading, error, reload } = useAnalytics(preset);
+  const { report, loading, error, reload } = useAnalytics("30d");
   const labels = { tasks: ["Task analytics", "Task activity and lifecycle performance based on recorded events."], users: ["User analytics", "Registered account and participation indicators."], categories: ["Category trends", "Demand and platform-fee trends by actual task category."] } as const;
   if (loading && !report) return <div className="page-stack"><SkeletonCards /></div>;
   if (error && !report) return <div className="page-stack"><ErrorState message={error} retry={reload} /></div>;
   if (!report) return null;
   const content = kind === "tasks" ? <><section className="metric-grid"><Metric label="Posted" value={report.activity.posted} icon={<FileText />} /><Metric label="Completed" value={report.activity.completed} icon={<CheckCircle2 />} /><Metric label="Cancelled" value={report.activity.cancelled} icon={<X />} /><Metric label="Completion rate" value={report.activity.posted ? `${Math.round((report.activity.completed / report.activity.posted) * 100)}%` : "—"} icon={<TrendingUp />} /></section><section className="dashboard-grid"><Panel title="Task activity by date"><MiniBarChart values={report.daily.map((row) => ({ label: row.date.slice(5), value: row.posted }))} empty="No task postings in this period." /></Panel><Panel title="Task status distribution"><StatusDistribution statuses={report.taskInventory.byStatus} /></Panel></section></> : kind === "users" ? <><section className="metric-grid"><Metric label="Employers" value={report.accounts.employers} icon={<Users />} /><Metric label="Taskers" value={report.accounts.taskers} icon={<Users />} /><Metric label="Active accounts" value={report.accounts.active} icon={<CheckCircle2 />} /><Metric label="Applications" value={report.activity.applications} icon={<FileText />} /></section><Panel title="Engagement indicators" description="Uses recorded applications and account state; it does not infer activity where data is absent."><Table headers={["Indicator", "Value", "Calculation basis"]}><tr><td>Average applications per posted task</td><td>{report.activity.posted ? (report.activity.applications / report.activity.posted).toFixed(1) : "—"}</td><td>Applications created ÷ tasks posted in selected period</td></tr><tr><td>Active-account share</td><td>{report.accounts.employers + report.accounts.taskers ? `${Math.round((report.accounts.active / (report.accounts.employers + report.accounts.taskers)) * 100)}%` : "—"}</td><td>Accounts with active or pending-verification state</td></tr></Table></Panel></> : <><section className="dashboard-grid"><Panel title="Demand by category"><HorizontalBars values={report.activity.byCategory.map((item) => ({ label: item.category, value: item.count }))} empty="No category demand data in this period." /></Panel><Panel title="Verified fee revenue by category"><HorizontalBars values={report.revenue.byCategory.map((item) => ({ label: item.category, value: item.feeCentavos }))} empty="No verified platform-fee revenue in this period." /></Panel></section></>;
-  return <div className="page-stack"><div className="page-heading"><div><h2>{labels[kind][0]}</h2><p>{labels[kind][1]} {report.range.label} · Asia/Manila.</p></div><AnalyticsFilters preset={preset} setPreset={setPreset} reload={reload} loading={loading} /></div>{error ? <ErrorState message={error} retry={reload} /> : null}{content}</div>;
+  return <div className="page-stack"><div className="page-heading"><div><h2>{labels[kind][0]}</h2><p>{labels[kind][1]} {report.range.label} · Asia/Manila.</p></div><button className="button secondary" onClick={reload} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>{error ? <ErrorState message={error} retry={reload} /> : null}{content}</div>;
 }
 
 function TaskCategoryInsights() {
@@ -681,7 +684,7 @@ function TaskCategoryInsights() {
 }
 
 function DecisionSupportPage() {
-  const [preset, setPreset] = useState<RevenueAnalyticsRangePreset>("30d"); const { report, loading, error, reload } = useAnalytics(preset);
+  const { report, loading, error, reload } = useAnalytics("30d");
   if (loading && !report) return <div className="page-stack"><SkeletonCards /></div>; if (error && !report) return <div className="page-stack"><ErrorState message={error} retry={reload} /></div>; if (!report) return null;
   const top = report.activity.byCategory[0]; const insights = [
     top ? ["Highest task demand", `${top.category} has ${top.count} posted task${top.count === 1 ? "" : "s"} in ${report.range.label.toLowerCase()}.`, "Review worker capability coverage and recruitment for this category.", "tasks.category + tasks.createdAt"] : null,
@@ -692,7 +695,7 @@ function DecisionSupportPage() {
     ["Cancellation pattern", `${report.activity.cancelled} task cancellation${report.activity.cancelled === 1 ? "" : "s"} was recorded in the selected period.`, "Review cancellation reasons and task terms when the count increases.", "tasks.status + tasks.updatedAt"],
     ["Fee collection backlog", `${php(report.revenue.outstandingFeeObligationsCentavos)} remains outstanding across ${report.revenue.outstandingFeeObligations} obligation(s).`, "Monitor follow-up policy; only verified amounts are counted as revenue.", "platformFees.status + verifiedAt"]
   ].filter(Boolean) as string[][];
-  return <div className="page-stack"><div className="page-heading"><div><h2>Insights</h2><p>Explainable descriptive insights only; no predictions are generated.</p></div><AnalyticsFilters preset={preset} setPreset={setPreset} reload={reload} loading={loading} /></div>{error ? <ErrorState message={error} retry={reload} /> : null}<section className="insight-grid">{insights.map(([title, metric, action, source]) => <article className="insight-card" key={title}><Lightbulb size={19} /><h3>{title}</h3><p><strong>{metric}</strong></p><p>{action}</p><small>Source: {source}</small></article>)}</section></div>;
+  return <div className="page-stack"><div className="page-heading"><div><h2>Insights</h2><p>Explainable descriptive insights only; no predictions are generated.</p></div><button className="button secondary" onClick={reload} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>{error ? <ErrorState message={error} retry={reload} /> : null}<section className="insight-grid">{insights.map(([title, metric, action, source]) => <article className="insight-card" key={title}><Lightbulb size={19} /><h3>{title}</h3><p><strong>{metric}</strong></p><p>{action}</p><small>Source: {source}</small></article>)}</section></div>;
 }
 
 function AnalyticsReportsPage() {
@@ -701,16 +704,53 @@ function AnalyticsReportsPage() {
   return <div className="page-stack"><div className="page-heading"><div><h2>Reports</h2><p>Export only the displayed, authorized operational summary.</p></div><button className="button primary" onClick={exportReport} disabled={!report || loading}><FileDown size={16} /> Export CSV</button></div>{loading && !report ? <SkeletonCards /> : null}{error ? <ErrorState message={error} retry={reload} /> : null}{report ? <Panel title="Operational summary" description={`${report.range.label} · generated from trusted analytics.`}><Table headers={["Metric", "Value"]}><tr><td>Tasks posted</td><td>{report.activity.posted}</td></tr><tr><td>Tasks completed</td><td>{report.activity.completed}</td></tr><tr><td>Applications</td><td>{report.activity.applications}</td></tr><tr><td>Verified platform revenue</td><td>{php(report.revenue.netRetainedRevenueCentavos)}</td></tr><tr><td>Outstanding service fees</td><td>{php(report.revenue.outstandingFeeObligationsCentavos)}</td></tr></Table></Panel> : null}</div>;
 }
 
+/** Financial range controls intentionally live only here and on Dashboard.
+ * The review queues below remain unfiltered so no pending evidence is hidden
+ * from the Superadmin. */
+function FinancialPage({ notify }: { notify: (notice: Notice) => void }) {
+  const [preset, setPreset] = useState<RevenueAnalyticsRangePreset>("7d");
+  const { report, loading, error, reload } = useAnalytics(preset);
+  return <>
+    <div className="page-stack">
+      <div className="page-heading">
+        <div>
+          <h2>Financial performance</h2>
+          <p>{report ? `${report.range.label} · ` : ""}Verified TASKLINK service-fee revenue only. Worker wages and unverified receipts are excluded.</p>
+        </div>
+        <AnalyticsFilters preset={preset} setPreset={setPreset} reload={reload} loading={loading} />
+      </div>
+      {loading && !report ? <SkeletonCards /> : null}
+      {error && !report ? <ErrorState message={error} retry={reload} /> : null}
+      {report ? <>
+        {error ? <ErrorState message={error} retry={reload} /> : null}
+        <section className="metric-grid">
+          <Metric label="Net retained" value={php(report.revenue.netRetainedRevenueCentavos)} icon={<TrendingUp />} />
+          <Metric label="Gross verified" value={php(report.revenue.grossVerifiedCollectionsCentavos)} icon={<CheckCircle2 />} />
+          <Metric label="Awaiting review" value={php(report.revenue.submittedForReviewCentavos)} icon={<ClipboardCheck />} />
+          <Metric label="Outstanding obligations" value={php(report.revenue.outstandingFeeObligationsCentavos)} icon={<FileText />} />
+        </section>
+        <section className="dashboard-grid">
+          <Panel title="Verified revenue over time" description="Net retained service-fee revenue after recorded refunds or credits.">
+            <MiniBarChart values={report.daily.map((row) => ({ label: row.date.slice(5), value: row.netRetainedRevenueCentavos }))} formatValue={compactPhp} empty="No verified service-fee revenue in this period." />
+          </Panel>
+          <Panel title="Verified revenue by category" description="Only administrator-verified TASKLINK fees are included.">
+            <HorizontalBars values={report.revenue.byCategory.map((item) => ({ label: item.category, value: item.feeCentavos }))} empty="No verified service-fee revenue in this period." />
+          </Panel>
+        </section>
+      </> : null}
+    </div>
+    <FinancialReviewPage notify={notify} />
+  </>;
+}
+
 function FinancialReviewPage({ notify }: { notify: (notice: Notice) => void }) {
-  const [fees, setFees] = useState<PlatformFee[]>([]); const [payments, setPayments] = useState<Payment[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [modal, setModal] = useState<{ kind: "payment"; item: Payment; decision: "Verified" | "Rejected" } | { kind: "platform-fee"; item: PlatformFee; decision: "verified" | "rejected" } | null>(null);
+  const [fees, setFees] = useState<PlatformFee[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState(""); const [modal, setModal] = useState<{ kind: "platform-fee"; item: PlatformFee; decision: "verified" | "rejected" } | null>(null);
   const [dateOrder, setDateOrder] = useState<SortDirection>("desc");
-  const refresh = useCallback(async () => { setLoading(true); setError(""); try { const [nextFees, nextPayments] = await Promise.all([loadSubmittedPlatformFees(), loadSubmittedPayments()]); setFees(nextFees); setPayments(nextPayments); } catch (failure) { setError(errorText(failure)); } finally { setLoading(false); } }, []); useEffect(() => { void refresh(); }, [refresh]);
+  const refresh = useCallback(async () => { setLoading(true); setError(""); try { setFees(await loadSubmittedPlatformFees()); } catch (failure) { setError(errorText(failure)); } finally { setLoading(false); } }, []); useEffect(() => { void refresh(); }, [refresh]);
   const sortedFees = sortByDate(fees, (fee) => fee.submittedAt, dateOrder);
-  const sortedPayments = sortByDate(payments, (payment) => payment.updatedAt || payment.createdAt, dateOrder);
   const feePage = useLocalTablePage(sortedFees);
-  const paymentPage = useLocalTablePage(sortedPayments);
   const sort = <SortButton direction={dateOrder} onToggle={() => setDateOrder((current) => current === "desc" ? "asc" : "desc")} />;
-  return <div className="page-stack"><div className="page-heading"><div><h2>Financial review</h2><p>Evidence is reviewed only by Superadmin. Verification remains a human financial-control decision.</p></div><button className="button secondary" onClick={() => void refresh()} disabled={loading}>Refresh</button></div>{error ? <ErrorState message={error} retry={() => void refresh()} /> : null}<Panel title="TASKLINK service fees" description="Submitted service-fee receipts awaiting review." action={sort}><Table className="review-table" headers={["Task", "Amount", "Submitted", "Actions"]}>{feePage.items.map((fee) => <tr key={fee.id}><td>{fee.taskTitle || fee.taskId || fee.id}</td><td>{php(fee.feeCentavos || 0)}</td><td>{date(fee.submittedAt)}</td><td><div className="row-actions"><button className="text-button success-text" onClick={() => setModal({ kind: "platform-fee", item: fee, decision: "verified" })}>Verify</button><button className="text-button danger-text" onClick={() => setModal({ kind: "platform-fee", item: fee, decision: "rejected" })}>Reject</button></div></td></tr>)}</Table>{loading ? <TableLoading /> : null}{!loading && !fees.length ? <EmptyState title="No submitted service-fee receipts" /> : null}{fees.length > PAGE_SIZE ? <Pager loading={loading} hasMore={feePage.hasMore} next={feePage.next} previous={feePage.previous} canGoBack={feePage.canGoBack} pageNumber={feePage.pageNumber} /> : null}</Panel><Panel title="Existing payment reviews" description="Submitted GCash task payment evidence." action={sort}><Table className="review-table" headers={["Task", "Method", "Submitted", "Actions"]}>{paymentPage.items.map((payment) => <tr key={payment.id}><td>{payment.taskId || payment.id}</td><td>{payment.paymentMethod || "—"}</td><td>{date(payment.updatedAt || payment.createdAt)}</td><td><div className="row-actions"><button className="text-button success-text" onClick={() => setModal({ kind: "payment", item: payment, decision: "Verified" })}>Verify</button><button className="text-button danger-text" onClick={() => setModal({ kind: "payment", item: payment, decision: "Rejected" })}>Reject</button></div></td></tr>)}</Table>{loading ? <TableLoading /> : null}{!loading && !payments.length ? <EmptyState title="No submitted payment evidence" /> : null}{payments.length > PAGE_SIZE ? <Pager loading={loading} hasMore={paymentPage.hasMore} next={paymentPage.next} previous={paymentPage.previous} canGoBack={paymentPage.canGoBack} pageNumber={paymentPage.pageNumber} /> : null}</Panel>{modal ? <ReviewModal modal={modal} close={() => setModal(null)} refreshPayments={refresh} notify={notify} /> : null}</div>;
+  return <div className="page-stack"><div className="page-heading"><div><h2>Financial review</h2><p>Evidence is reviewed only by Superadmin. Verification remains a human financial-control decision.</p></div><button className="button secondary" onClick={() => void refresh()} disabled={loading}>Refresh</button></div>{error ? <ErrorState message={error} retry={() => void refresh()} /> : null}<Panel title="TASKLINK service fees" description="Submitted service-fee receipts awaiting review." action={sort}><Table className="review-table" headers={["Task", "Amount", "Submitted", "Actions"]}>{feePage.items.map((fee) => <tr key={fee.id}><td>{fee.taskTitle || fee.taskId || fee.id}</td><td>{php(fee.feeCentavos || 0)}</td><td>{date(fee.submittedAt)}</td><td><div className="row-actions"><button className="text-button success-text" onClick={() => setModal({ kind: "platform-fee", item: fee, decision: "verified" })}>Verify</button><button className="text-button danger-text" onClick={() => setModal({ kind: "platform-fee", item: fee, decision: "rejected" })}>Reject</button></div></td></tr>)}</Table>{loading ? <TableLoading /> : null}{!loading && !fees.length ? <EmptyState title="No submitted service-fee receipts" /> : null}{fees.length > PAGE_SIZE ? <Pager loading={loading} hasMore={feePage.hasMore} next={feePage.next} previous={feePage.previous} canGoBack={feePage.canGoBack} pageNumber={feePage.pageNumber} /> : null}</Panel>{modal ? <ReviewModal modal={modal} close={() => setModal(null)} refreshPayments={refresh} notify={notify} /> : null}</div>;
 }
 
 function ConfigurationPage() {
@@ -1297,17 +1337,19 @@ function VerificationDocumentDecisions({
     { kind: "police-clearance", label: "Police clearance", path: item.policeClearancePath },
   ];
   const canVerifyAll = documents.every(({ kind, path }) => Boolean(path) && !["Rejected", "Needs Resubmission"].includes(item.documentReviews?.[kind]?.status || "Pending"));
+  const hasUndecidedDocument = documents.some(({ kind, path }) => Boolean(path) && (item.documentReviews?.[kind]?.status || "Pending") === "Pending");
   return <div className="document-decisions">
-    <button className="text-button success-text verify-all" disabled={!canVerifyAll} onClick={onVerifyAll}>Verify all eligible</button>
+    {hasUndecidedDocument ? <button className="text-button success-text verify-all" disabled={!canVerifyAll} onClick={onVerifyAll}>Verify all eligible</button> : null}
     {documents.map(({ kind, label, path }) => {
       const status = item.documentReviews?.[kind]?.status || "Pending";
+      const hasDecision = status !== "Pending";
       return <div className="document-decision" key={kind}>
         <small><strong>{label}</strong> · {status}</small>
-        <div className="row-actions">
-          <button className="text-button success-text" disabled={!path || status === "Verified"} onClick={() => onReview(kind, "Verified")}>Verify</button>
-          <button className="text-button" disabled={!path || status === "Verified"} onClick={() => onReview(kind, "Needs Resubmission")}>Request update</button>
-          <button className="text-button danger-text" disabled={!path || status === "Verified"} onClick={() => onReview(kind, "Rejected")}>Reject</button>
-        </div>
+        {!hasDecision ? <div className="row-actions">
+          <button className="text-button success-text" disabled={!path} onClick={() => onReview(kind, "Verified")}>Verify</button>
+          <button className="text-button" disabled={!path} onClick={() => onReview(kind, "Needs Resubmission")}>Request update</button>
+          <button className="text-button danger-text" disabled={!path} onClick={() => onReview(kind, "Rejected")}>Reject</button>
+        </div> : null}
       </div>;
     })}
   </div>;
@@ -1333,16 +1375,17 @@ function IdentityCredentialCell({ item, kind, label, path, onView, onReview }: {
   onReview: (kind: VerificationDocumentKind, decision: "Verified" | "Rejected" | "Needs Resubmission") => void;
 }) {
   const status = item.documentReviews?.[kind]?.status || "Pending";
+  const hasDecision = status !== "Pending";
   if (!path) return <div className="identity-credential-cell"><span className="missing-file">Not submitted</span></div>;
   return <div className="identity-credential-cell">
     <strong>{label}</strong>
     <span className="credential-status">{status}</span>
     <button className="text-button" onClick={() => onView({ path, label })}>View document</button>
-    <button className="text-button request-update" disabled={status === "Verified"} onClick={() => onReview(kind, "Needs Resubmission")}>Request update</button>
-    <div className="credential-actions">
-      <button className="text-button success-text" disabled={status === "Verified"} onClick={() => onReview(kind, "Verified")}>Verify</button>
-      <button className="text-button danger-text" disabled={status === "Verified"} onClick={() => onReview(kind, "Rejected")}>Reject</button>
-    </div>
+    {!hasDecision ? <><button className="text-button request-update" onClick={() => onReview(kind, "Needs Resubmission")}>Request update</button>
+      <div className="credential-actions">
+        <button className="text-button success-text" onClick={() => onReview(kind, "Verified")}>Verify</button>
+        <button className="text-button danger-text" onClick={() => onReview(kind, "Rejected")}>Reject</button>
+      </div></> : null}
   </div>;
 }
 
@@ -1354,9 +1397,10 @@ function VerificationDecisionCell({ item, onVerifyAll }: { item: VerificationReq
   const submitted = documents.filter(({ path }) => Boolean(path)).length;
   const verified = documents.filter(({ kind }) => item.documentReviews?.[kind]?.status === "Verified").length;
   const canVerifyAll = documents.every(({ kind, path }) => Boolean(path) && !["Rejected", "Needs Resubmission"].includes(item.documentReviews?.[kind]?.status || "Pending"));
+  const hasUndecidedDocument = documents.some(({ kind, path }) => Boolean(path) && (item.documentReviews?.[kind]?.status || "Pending") === "Pending");
   return <div className="identity-decision-cell">
     <small>{submitted}/4 submitted · {verified}/4 verified</small>
-    <button className="text-button success-text verify-all" disabled={!canVerifyAll} onClick={onVerifyAll}>Verify all eligible</button>
+    {hasUndecidedDocument ? <button className="text-button success-text verify-all" disabled={!canVerifyAll} onClick={onVerifyAll}>Verify all eligible</button> : null}
   </div>;
 }
 
@@ -1736,7 +1780,6 @@ function ReviewModal({
         documentKind: VerificationDocumentKind;
         decision: "Verified" | "Rejected" | "Needs Resubmission";
       }
-    | { kind: "payment"; item: Payment; decision: "Verified" | "Rejected" }
     | { kind: "platform-fee"; item: PlatformFee; decision: "verified" | "rejected" };
   close: () => void;
   refreshPayments: () => Promise<void>;
@@ -1758,12 +1801,6 @@ function ReviewModal({
         await reviewVerification(modal.item.userId, modal.decision, reason);
       else if (modal.kind === "verification-document")
         await reviewVerificationDocument(modal.item.userId, modal.documentKind, modal.decision, reason);
-      else if (modal.kind === "payment")
-        await reviewPayment(
-          modal.item.taskId || modal.item.id,
-          modal.decision,
-          reason,
-        );
       else await reviewPlatformFee(modal.item.taskId || modal.item.id, modal.decision, reason);
       notify({ tone: "success", message: `Review marked ${modal.decision}.` });
       await refreshPayments();
@@ -1783,7 +1820,7 @@ function ReviewModal({
         <p className="subtle">
           {modal.kind === "verification" || modal.kind === "verification-document"
             ? modal.item.userId
-            : modal.item.taskId || modal.item.id}
+            : `${modal.item.payerFirstName || "User"}'s Payment`}
         </p>
         <label>
           Review reason{needsReason ? "" : " (optional)"}
