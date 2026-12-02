@@ -1,5 +1,6 @@
 import { Href, usePathname, useRouter } from "expo-router";
 import { Image, Pressable, StyleSheet, View } from "react-native";
+import { AppText as Text } from "./AppText";
 import { useApp } from "../context/AppContext";
 import { NotificationShortcut } from "./NotificationShortcut";
 
@@ -31,6 +32,7 @@ export function AppHeader({ onHomeRefresh }: { onHomeRefresh?: () => void }) {
         style={({ pressed }) => [styles.logoButton, pressed && styles.pressed]}
       >
         <Image accessibilityIgnoresInvertColors resizeMode="contain" source={require("../../assets/tasklink-logo.jpg")} style={styles.logo} />
+        <Text style={styles.wordmark}>TASKLINK</Text>
       </Pressable>
       <NotificationShortcut onPress={() => router.push("/notifications")} unreadCount={unreadCount} />
     </View>
@@ -49,11 +51,14 @@ const styles = StyleSheet.create({
     borderBottomColor: "#EDF1EF"
   },
   logoButton: {
-    width: 48,
-    height: 48,
+    minHeight: 48,
+    paddingRight: 8,
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center"
+    justifyContent: "center",
+    gap: 8
   },
   logo: { width: 44, height: 44 },
+  wordmark: { color: "#005C55", fontSize: 18, lineHeight: 24, fontWeight: "900", letterSpacing: 0.8 },
   pressed: { opacity: 0.68 }
 });
