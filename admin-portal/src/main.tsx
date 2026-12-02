@@ -717,6 +717,7 @@ function RevenuePage() {
   const [analytics, setAnalytics] = useState<RevenueAnalyticsReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const dailyPage = useLocalTablePage((analytics?.daily ?? []).map((item) => ({ ...item, id: item.date })));
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try { setAnalytics(await getRevenueAnalytics("30d")); }
@@ -739,7 +740,7 @@ function RevenuePage() {
         <Panel title="Fee obligations" description="Selected-period obligations and their current review state."><Table headers={["Metric", "Amount / count"]}><tr><td>Pending employer payment</td><td>{php(analytics.revenue.pendingServiceFeesCentavos)}</td></tr><tr><td>Rejected fee submissions</td><td>{php(analytics.revenue.rejectedFeesCentavos)}</td></tr><tr><td>Outstanding fees</td><td>{analytics.revenue.outstandingFeeObligations} - {php(analytics.revenue.outstandingFeeObligationsCentavos)}</td></tr><tr><td>Tasks generating fees</td><td>{analytics.revenue.feeGeneratingTasks}</td></tr><tr><td>Refunds / credits</td><td>{php(analytics.revenue.refundsCentavos)}</td></tr></Table></Panel>
         <Panel title="Verified revenue by category" description="Only verified fee collections in the selected period."><Table headers={["Category", "Revenue"]}>{analytics.revenue.byCategory.map((item) => <tr key={item.category}><td>{item.category}</td><td>{php(item.feeCentavos)}</td></tr>)}</Table>{!analytics.revenue.byCategory.length ? <EmptyState title="No verified service fees yet" /> : null}</Panel>
         <Panel title="Revenue by month" description="Verified TASKLINK service fees in the selected period."><Table headers={["Month", "Revenue"]}>{analytics.revenue.byMonth.map((item) => <tr key={item.month}><td>{item.month}</td><td>{php(item.feeCentavos)}</td></tr>)}</Table>{!analytics.revenue.byMonth.length ? <EmptyState title="No verified service fees yet" /> : null}</Panel>
-        <Panel title="Revenue by day" description="Net retained verified revenue after any recorded refunds or credits."><Table headers={["Date", "Fee tasks", "Net revenue"]}>{analytics.daily.map((item) => <tr key={item.date}><td>{item.date}</td><td>{item.feeObligations}</td><td>{php(item.netRetainedRevenueCentavos)}</td></tr>)}</Table></Panel>
+        <Panel title="Revenue by day" description="Net retained verified revenue after any recorded refunds or credits."><Table headers={["Date", "Fee tasks", "Net revenue"]}>{dailyPage.items.map((item) => <tr key={item.date}><td>{item.date}</td><td>{item.feeObligations}</td><td>{php(item.netRetainedRevenueCentavos)}</td></tr>)}</Table>{analytics.daily.length > PAGE_SIZE ? <Pager loading={loading} hasMore={dailyPage.hasMore} next={dailyPage.next} previous={dailyPage.previous} canGoBack={dailyPage.canGoBack} pageNumber={dailyPage.pageNumber} /> : null}</Panel>
       </section>
     </> : null}
   </div>;
