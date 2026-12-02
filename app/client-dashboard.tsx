@@ -145,7 +145,7 @@ export default function ClientDashboardScreen() {
           <Text style={styles.sectionTitle} variant="sectionTitleSmall">My Tasks</Text>
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push("/client-tasks")}
+            onPress={() => router.push("/client-tasks" as Href)}
             style={({ pressed }) => [styles.textAction, pressed && styles.pressed]}
           >
             <Text style={styles.textActionLabel} variant="button">View all</Text>

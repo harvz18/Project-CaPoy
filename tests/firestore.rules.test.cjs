@@ -529,6 +529,7 @@ test("verification files stay private and can back a pending review without Fire
   const workerDb = dbFor(WORKER_ID);
   const outsiderDb = dbFor(OUTSIDER_ID);
   const adminDb = dbFor(ADMIN_ID, { admin: true });
+  const superadminDb = dbFor(SUPERADMIN_ID, { superadmin: true });
   const now = "2026-01-01T00:11:00.000Z";
   await makeUnverifiedForReview(WORKER_ID);
   const kind = "valid-id";
@@ -560,7 +561,8 @@ test("verification files stay private and can back a pending review without Fire
   await assertSucceeds(setDoc(fileRef, { ...file, status: "ready" }));
   await assertSucceeds(getDoc(fileRef));
   await assertFails(getDoc(doc(outsiderDb, "verificationFiles", WORKER_ID, "uploads", kind)));
-  await assertSucceeds(getDoc(doc(adminDb, "verificationFiles", WORKER_ID, "uploads", kind)));
+  await assertFails(getDoc(doc(adminDb, "verificationFiles", WORKER_ID, "uploads", kind)));
+  await assertSucceeds(getDoc(doc(superadminDb, "verificationFiles", WORKER_ID, "uploads", kind)));
 
   const verification = {
     userId: WORKER_ID,
@@ -703,7 +705,7 @@ test("complete verification submissions remain reviewable for resubmission", asy
   await assertSucceeds(batch.commit());
 });
 
-test("only a custom-claim administrator can read private review queues and audit logs", async () => {
+test("only a custom-claim superadmin can read private review queues and audit logs", async () => {
   await testEnvironment.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await Promise.all([
@@ -731,9 +733,10 @@ test("only a custom-claim administrator can read private review queues and audit
   const unclaimedAdminDb = dbFor(ADMIN_ID);
   const clientDb = dbFor(CLIENT_ID);
   await assertFails(getDocs(collection(adminDb, "users")));
-  await assertSucceeds(getDocs(collection(adminDb, "verificationRequests")));
-  await assertSucceeds(getDocs(collection(adminDb, "auditLogs")));
+  await assertFails(getDocs(collection(adminDb, "verificationRequests")));
+  await assertFails(getDocs(collection(adminDb, "auditLogs")));
   await assertFails(getDocs(collection(superadminDb, "users")));
+  await assertSucceeds(getDocs(collection(superadminDb, "verificationRequests")));
   await assertSucceeds(getDocs(collection(superadminDb, "auditLogs")));
   await assertFails(getDocs(collection(unclaimedAdminDb, "auditLogs")));
   await assertFails(getDocs(collection(clientDb, "verificationRequests")));
@@ -747,7 +750,7 @@ test("only a custom-claim administrator can read private review queues and audit
   }));
 });
 
-test("only custom-claim administrators can read trusted analytics snapshots", async () => {
+test("only a custom-claim superadmin can read trusted analytics snapshots", async () => {
   await testEnvironment.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), "analyticsSnapshots", "v1_2026-09-25_2026-10-01"), {
       version: 1,
@@ -760,7 +763,7 @@ test("only custom-claim administrators can read trusted analytics snapshots", as
   const snapshotId = "v1_2026-09-25_2026-10-01";
   const adminDb = dbFor(ADMIN_ID, { admin: true });
   const superadminDb = dbFor(SUPERADMIN_ID, { superadmin: true });
-  await assertSucceeds(getDoc(doc(adminDb, "analyticsSnapshots", snapshotId)));
+  await assertFails(getDoc(doc(adminDb, "analyticsSnapshots", snapshotId)));
   await assertSucceeds(getDoc(doc(superadminDb, "analyticsSnapshots", snapshotId)));
   await assertFails(getDoc(doc(dbFor(ADMIN_ID), "analyticsSnapshots", snapshotId)));
   await assertFails(getDoc(doc(dbFor(CLIENT_ID), "analyticsSnapshots", snapshotId)));
@@ -1019,9 +1022,11 @@ test("platform-fee records are participant-private and immutable outside trusted
   const workerDb = dbFor(WORKER_ID);
   const outsiderDb = dbFor(OUTSIDER_ID);
   const adminDb = dbFor(ADMIN_ID, { admin: true });
+  const superadminDb = dbFor(SUPERADMIN_ID, { superadmin: true });
 
   await assertSucceeds(getDoc(doc(clientDb, "platformFees", TASK_ID)));
-  await assertSucceeds(getDoc(doc(adminDb, "platformFees", TASK_ID)));
+  await assertFails(getDoc(doc(adminDb, "platformFees", TASK_ID)));
+  await assertSucceeds(getDoc(doc(superadminDb, "platformFees", TASK_ID)));
   await assertFails(getDoc(doc(workerDb, "platformFees", TASK_ID)));
   await assertFails(getDoc(doc(outsiderDb, "platformFees", TASK_ID)));
   await assertFails(updateDoc(doc(clientDb, "platformFees", TASK_ID), { status: "verified" }));
@@ -1439,7 +1444,8 @@ test("assigned participants can store private receipt chunks in Firestore withou
   await assertSucceeds(getDoc(clientProofRef));
   await assertSucceeds(getDocs(collection(workerProofRef, "chunks")));
   await assertSucceeds(getDoc(doc(dbFor(CLIENT_ID), "paymentProofFiles", TASK_ID, "uploads", "worker")));
-  await assertSucceeds(getDoc(doc(dbFor(ADMIN_ID, { admin: true }), "paymentProofFiles", TASK_ID, "uploads", "client")));
+  await assertFails(getDoc(doc(dbFor(ADMIN_ID, { admin: true }), "paymentProofFiles", TASK_ID, "uploads", "client")));
+  await assertSucceeds(getDoc(doc(dbFor(SUPERADMIN_ID, { superadmin: true }), "paymentProofFiles", TASK_ID, "uploads", "client")));
   await assertFails(getDoc(doc(dbFor(OUTSIDER_ID), "paymentProofFiles", TASK_ID, "uploads", "client")));
 
   const workerDb = dbFor(WORKER_ID);
@@ -1486,6 +1492,45 @@ test("assigned participants can store private receipt chunks in Firestore withou
     chunkCount: 1,
     version: "forged-v1",
     status: "ready",
+    createdAt
+  }));
+});
+
+test("employers can upload platform-fee receipt chunks before worker acceptance", async () => {
+  const createdAt = "2026-01-01T01:00:00.000Z";
+  await testEnvironment.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "tasks", TASK_ID), taskData({
+      status: "Applied",
+      workerId: WORKER_ID,
+      applicantIds: [WORKER_ID],
+      paymentStatus: "Pending",
+      updatedAt: createdAt
+    }));
+  });
+
+  const clientDb = dbFor(CLIENT_ID);
+  const proofRef = doc(clientDb, "paymentProofFiles", TASK_ID, "uploads", "platform-fee");
+  await assertSucceeds(setDoc(proofRef, {
+    taskId: TASK_ID,
+    party: "platform-fee",
+    uploaderId: CLIENT_ID,
+    fileName: "tasklink-fee-receipt.jpg",
+    mimeType: "image/jpeg",
+    byteSize: 3,
+    encodedSize: 4,
+    chunkCount: 1,
+    version: "platform-fee-v1",
+    status: "ready",
+    createdAt
+  }));
+  await assertSucceeds(setDoc(doc(proofRef, "chunks", "000"), {
+    id: "000",
+    taskId: TASK_ID,
+    party: "platform-fee",
+    uploaderId: CLIENT_ID,
+    index: 0,
+    version: "platform-fee-v1",
+    data: "YWJj",
     createdAt
   }));
 });

@@ -1,6 +1,6 @@
 import Feather from "@expo/vector-icons/Feather";
 import { BlurTargetView, BlurView } from "expo-blur";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { Href, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import type { ComponentRef } from "react";
 import { Animated, BackHandler, Easing, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, View } from "react-native";
@@ -457,7 +457,7 @@ export default function PostTaskScreen() {
 
   function finishDismissPostTask() {
     if (router.canGoBack()) router.back();
-    else router.replace(origin === "tasks" ? "/client-tasks" : "/client-dashboard");
+    else router.replace((origin === "tasks" ? "/client-tasks" : "/client-dashboard") as Href);
   }
 
   function dismissPostTask() {
