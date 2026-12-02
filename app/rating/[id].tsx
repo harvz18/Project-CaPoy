@@ -97,13 +97,13 @@ export default function RatingScreen() {
         <View style={styles.formCard}>
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Overall Rating</Text>
-            <Text style={styles.sectionHint}>Tap a score from 1 to 5.</Text>
+            <Text style={styles.sectionHint}>Tap a star from 1 to 5.</Text>
             <View style={styles.scoreRow}>
               {[1, 2, 3, 4, 5].map((value) => {
                 const selected = score === value;
                 return (
                   <Pressable
-                    accessibilityLabel={`${value} out of 5`}
+                    accessibilityLabel={`${value} out of 5 stars`}
                     accessibilityRole="button"
                     accessibilityState={{ selected }}
                     key={value}
@@ -114,7 +114,12 @@ export default function RatingScreen() {
                       pressed && styles.pressed
                     ]}
                   >
-                    <Text style={[styles.scoreButtonText, selected && styles.scoreButtonTextSelected]}>{value}</Text>
+                    <Feather
+                      accessibilityElementsHidden
+                      color={value <= score ? palette.secondary : palette.outline}
+                      name="star"
+                      size={25}
+                    />
                   </Pressable>
                 );
               })}
@@ -280,23 +285,18 @@ const styles = StyleSheet.create({
   section: { gap: 10 },
   sectionTitle: { color: palette.textStrong, fontSize: 16, lineHeight: 24, fontWeight: "900" },
   sectionHint: { color: palette.muted, fontSize: 12, lineHeight: 16 },
-  scoreRow: { flexDirection: "row", gap: 8 },
+  scoreRow: { flexDirection: "row", justifyContent: "space-between", gap: 8 },
   scoreButton: {
-    flex: 1,
+    width: 52,
     minHeight: 52,
-    borderRadius: 8,
+    borderRadius: 26,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
     borderColor: palette.outlineVariant,
     backgroundColor: palette.surfaceLow
   },
-  scoreButtonSelected: {
-    borderColor: palette.primary,
-    backgroundColor: palette.primary
-  },
-  scoreButtonText: { color: palette.muted, fontSize: 18, lineHeight: 26, fontWeight: "900" },
-  scoreButtonTextSelected: { color: palette.white },
+  scoreButtonSelected: { borderColor: palette.secondary, backgroundColor: "#FFF4DB" },
   textArea: {
     minHeight: 116,
     borderRadius: 8,
