@@ -369,7 +369,7 @@ const adminNavigation = [
   ["reports", "Reports", FileDown],
 ] as const;
 const superNavigation = [
-  ["dashboard", "Dashboard", LayoutDashboard],
+  ["dashboard", "Governance", LayoutDashboard],
   ["users", "Users", Users],
   ["tasks", "Tasks", ListChecks],
   ["applications", "Applications", FileText],
@@ -684,7 +684,7 @@ function Page({
   scope: Scope;
   notify: (notice: Notice) => void;
 }) {
-  if (section === "dashboard") return <OperationsDashboard scope={scope} />;
+  if (section === "dashboard") return scope === "superadmin" ? <GovernanceDashboard /> : <OperationsDashboard scope="admin" />;
   if (scope === "admin" && section === "revenue") return <RevenuePage />;
   if (section === "feedback") return <FeedbackPage />;
   if (scope === "admin" && section === "tasks") return <TasksPage scope="admin" />;
@@ -889,6 +889,30 @@ function AnalyticsFilters({ preset, setPreset, reload, loading }: { preset: Reve
   </div>;
 }
 
+function GovernanceDashboard() {
+  const navigate = useNavigate();
+  const { report, loading, error, reload } = useAnalytics("30d");
+  if (loading && !report) return <div className="page-stack"><SkeletonCards /></div>;
+  if (error && !report) return <div className="page-stack"><div className="page-heading"><div><p>Governance information is temporarily unavailable.</p></div><button className="button secondary" onClick={reload}>Refresh</button></div><ErrorState message={error} retry={reload} /></div>;
+  if (!report) return null;
+  return <div className="page-stack">
+    <div className="page-heading"><div><p>Authorized oversight for reviews, controls, and accountable platform decisions.</p></div><button className="button secondary" onClick={reload} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button></div>
+    {error ? <ErrorState message={error} retry={reload} /> : null}
+    <section className="metric-grid">
+      <Metric label="Open identity reviews" value={report.verification.pending} icon={<ClipboardCheck />} onClick={() => navigate("/superadmin/verifications")} />
+      <Metric label="Service-fee value under review" value={php(report.revenue.submittedForReviewCentavos)} icon={<TrendingUp />} onClick={() => navigate("/superadmin/financial")} />
+      <Metric label="Payment reviews (30 days)" value={report.payments.unresolvedReviews} icon={<FileText />} onClick={() => navigate("/superadmin/financial")} />
+      <Metric label="Disputed tasks (30 days)" value={report.activity.disputed} icon={<Flag />} onClick={() => navigate("/superadmin/reports")} />
+    </section>
+    <section className="dashboard-grid">
+      <Panel title="Governance decision queue" description="Open records requiring an authorized human decision."><QueueSummary report={report} scope="superadmin" navigate={navigate} /></Panel>
+      <Panel title="Governance controls" description="Use the designated areas for access, policy, reporting, and audit oversight."><div className="queue-list"><button className="queue-row" onClick={() => navigate("/superadmin/users")}><span>Account access and restrictions</span><b>Manage</b><small>Users</small></button><button className="queue-row" onClick={() => navigate("/superadmin/reports")}><span>Safety and conduct reports</span><b>Review</b><small>Reports</small></button><button className="queue-row" onClick={() => navigate("/superadmin/audit")}><span>Immutable staff action history</span><b>Inspect</b><small>Audit</small></button><button className="queue-row" onClick={() => navigate("/superadmin/configuration")}><span>Service-fee policy and destination</span><b>Configure</b><small>Settings</small></button></div></Panel>
+      <Panel title="Control principles" description="These controls keep administrative authority visible and accountable."><Table headers={["Control", "Purpose"]}><tr><td>Human review</td><td>Identity and fee decisions require an authorized Superadmin.</td></tr><tr><td>Financial separation</td><td>Worker wages are excluded from TASKLINK service-fee review and revenue.</td></tr><tr><td>Auditability</td><td>Authorized staff actions are recorded in the immutable audit log.</td></tr></Table></Panel>
+      <Panel title="Review guidance" description="Resolve the highest-impact queues first, then confirm the supporting audit record."><div className="queue-list"><button className="queue-row" onClick={() => navigate("/superadmin/verifications")}><span>Identity evidence</span><b>Review</b><small>Documents</small></button><button className="queue-row" onClick={() => navigate("/superadmin/financial")}><span>Submitted service-fee receipts</span><b>Review</b><small>Financial</small></button><button className="queue-row" onClick={() => navigate("/superadmin/audit")}><span>Recent authorized actions</span><b>Verify</b><small>Audit</small></button></div></Panel>
+    </section>
+  </div>;
+}
+
 function OperationsDashboard({ scope }: { scope: Scope }) {
   const navigate = useNavigate();
   const [preset, setPreset] = useState<RevenueAnalyticsRangePreset>("7d");
@@ -999,7 +1023,7 @@ function StatusDistribution({ statuses }: { statuses: Record<string, number> }) 
   return <div className="donut-layout"><div className="donut" style={{ background: `conic-gradient(${stops.join(",")})` }}><strong>{total}</strong><small>tasks</small></div><div className="chart-legend">{entries.slice(0, 6).map(([label, value], index) => <p key={label}><i style={{ background: colors[index % colors.length] }} />{label}<b>{Math.round((value / total) * 100)}%</b></p>)}</div></div>;
 }
 function QueueSummary({ report, scope, navigate }: { report: AnalyticsReport; scope: Scope; navigate: ReturnType<typeof useNavigate> }) {
-  const rows = [["Identity reviews", report.verification.pending, "verifications"], ["Payment reviews", report.payments.unresolvedReviews, "financial"], ["Platform-fee reviews", report.revenue.submittedForReviewCentavos, "financial"], ["Open disputes", report.activity.disputed, "feedback"]] as const;
+  const rows = [["Identity reviews", report.verification.pending, "verifications"], ["Payment reviews", report.payments.unresolvedReviews, "financial"], ["Platform-fee reviews", report.revenue.submittedForReviewCentavos, "financial"], ["Open disputes", report.activity.disputed, "reports"]] as const;
   return <div className="queue-list">{rows.map(([label, value, route]) => <button key={label} className="queue-row" disabled={scope !== "superadmin"} onClick={() => navigate(`/superadmin/${route}`)}><span>{label}</span><b>{label === "Platform-fee reviews" ? php(value) : value}</b><small>{scope === "superadmin" ? "Review" : "Read-only"}</small></button>)}</div>;
 }
 
