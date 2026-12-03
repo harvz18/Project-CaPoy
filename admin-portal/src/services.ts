@@ -1,7 +1,7 @@
 import { collection, doc, documentId, DocumentData, getCountFromServer, getDoc, getDocs, limit, orderBy, query, QueryConstraint, QueryDocumentSnapshot, startAfter, where } from "firebase/firestore";
 import { getDownloadURL, ref } from "firebase/storage";
 import { db, storage } from "./firebase";
-import { getAdminApi, postAdminApi } from "./adminApi";
+import { getAdminApi, getAdminBinary, postAdminApi } from "./adminApi";
 import { AuditLog, BasicDashboardCounts, ModerationUser, Payment, PlatformFee, PlatformRevenueOverview, PortalPage, Profile, Rating, RevenueAnalyticsRangePreset, RevenueAnalyticsReport, SuperadminOverview, Task, TaskMatch, TopRatedUser, VerificationDocumentKind, VerificationRequest, ViolationReport } from "./types";
 
 function requireServices() { if (!db) throw new Error("Firebase is not configured."); return { db }; }
@@ -163,24 +163,16 @@ export type VerificationDocumentPreview = { url: string; mimeType: string; fileN
 export async function getVerificationDocumentUrl(path: string): Promise<VerificationDocumentPreview> {
   const firestoreDocument = parseFirestoreVerificationDocumentPath(path);
   if (firestoreDocument) {
-    const { db: store } = requireServices();
-    const fileRef = doc(store, "verificationFiles", firestoreDocument.userId, "uploads", firestoreDocument.kind);
-    const snapshot = await getDoc(fileRef);
-    const file = snapshot.data();
-    if (!file || file.userId !== firestoreDocument.userId || file.kind !== firestoreDocument.kind || file.status !== "ready" || typeof file.mimeType !== "string" || typeof file.fileName !== "string" || typeof file.version !== "string" || !Number.isInteger(file.chunkCount) || !Number.isInteger(file.encodedSize)) {
-      throw new Error("The verification document is unavailable or incomplete.");
-    }
-    const chunkSnapshot = await getDocs(collection(fileRef, "chunks"));
-    const chunks = chunkSnapshot.docs
-      .map((item) => item.data())
-      .filter((item) => item.version === file.version && Number.isInteger(item.index) && typeof item.data === "string")
-      .sort((left, right) => left.index - right.index);
-    if (chunks.length !== file.chunkCount || chunks.some((item, index) => item.index !== index)) {
-      throw new Error("The verification document is incomplete. Ask the user to upload it again.");
-    }
-    const base64 = chunks.map((item) => item.data).join("");
-    if (base64.length !== file.encodedSize) throw new Error("The verification document is incomplete. Ask the user to upload it again.");
-    return { url: materializeDocument(base64, file.mimeType), mimeType: file.mimeType, fileName: file.fileName };
+    const parameters = new URLSearchParams({ userId: firestoreDocument.userId, kind: firestoreDocument.kind });
+    const response = await getAdminBinary(`/api/admin/verifications/document?${parameters.toString()}`);
+    const blob = await response.blob();
+    if (!blob.size) throw new Error("The verification document is unavailable or incomplete.");
+    const mimeType = response.headers.get("content-type")?.split(";", 1)[0] || blob.type || "application/octet-stream";
+    return {
+      url: URL.createObjectURL(blob),
+      mimeType,
+      fileName: `${firestoreDocument.kind}.${mimeType === "application/pdf" ? "pdf" : "jpg"}`
+    };
   }
   if (!storage) throw new Error("Firebase Storage is not configured.");
   return {

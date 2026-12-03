@@ -15,6 +15,20 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+export async function getAdminBinary(path: string): Promise<Response> {
+  if (!configuredBaseUrl) throw new Error("The administrator API is not configured. Set VITE_ADMIN_API_BASE_URL for the portal deployment.");
+  if (!auth?.currentUser) throw new Error("Sign in to continue.");
+  const token = await auth.currentUser.getIdToken();
+  const response = await fetch(`${configuredBaseUrl}${path}`, {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error(typeof body.error === "string" ? body.error : "The administrator document could not be loaded.");
+  }
+  return response;
+}
+
 export function getAdminApi<T>(path: string) {
   return request<T>(path);
 }

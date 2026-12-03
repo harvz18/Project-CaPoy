@@ -59,6 +59,8 @@ function withIds(snapshot) {
 
 const PORTAL_PAGE_SIZE = 10;
 const PORTAL_MAX_PAGE_SIZE = 50;
+const MAX_VERIFICATION_DOCUMENT_BYTES = 5 * 1024 * 1024;
+const MAX_VERIFICATION_DOCUMENT_ENCODED_SIZE = 6_991_000;
 
 function portalPageOptions(request) {
   const page = Math.max(1, Number.parseInt(String(request.query.page || "1"), 10) || 1);
@@ -625,6 +627,29 @@ function route(requiredAuthority, action) {
     try {
       const claims = await authenticate(request, requiredAuthority);
       response.json(await action({ request, db: services().db, claims }));
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+/**
+ * Private review evidence must never be returned in JSON. This wrapper keeps
+ * the normal role check while allowing a reviewed document to be sent as its
+ * original binary type to the Superadmin portal.
+ */
+function binaryRoute(requiredAuthority, action) {
+  return async (request, response, next) => {
+    try {
+      const claims = await authenticate(request, requiredAuthority);
+      const document = await action({ request, db: services().db, claims });
+      response
+        .status(200)
+        .set("Content-Type", document.mimeType)
+        .set("Content-Length", String(document.bytes.length))
+        .set("Cache-Control", "private, no-store")
+        .set("X-Content-Type-Options", "nosniff")
+        .send(document.bytes);
     } catch (error) {
       next(error);
     }
@@ -1404,6 +1429,72 @@ async function hasStoredVerificationDocument(transaction, db, userId, path, kind
   }));
   return chunkLengths.every((length) => length > 0)
     && chunkLengths.reduce((total, length) => total + length, 0) === file.encodedSize;
+}
+
+/**
+ * Reassembles a current private identity upload only after every metadata and
+ * chunk invariant used by the uploader has been checked. This runs in the
+ * trusted API because browser Firestore reads of multi-chunk evidence are
+ * both slow and vulnerable to a portal's client permission state.
+ */
+async function readStoredVerificationDocument(readDocument, db, userId, kind) {
+  if (typeof userId !== "string" || !userId || !DOCUMENT_KINDS.includes(kind)) return undefined;
+  const fileRef = db.collection("verificationFiles").doc(userId).collection("uploads").doc(kind);
+  const snapshot = await readDocument(fileRef);
+  if (!snapshot.exists) return undefined;
+  const file = snapshot.data();
+  const isImage = typeof file?.mimeType === "string" && file.mimeType.startsWith("image/");
+  const validMetadata = file?.userId === userId
+    && file.kind === kind
+    && file.uploaderId === userId
+    && file.status === "ready"
+    && typeof file.fileName === "string"
+    && file.fileName.length > 0
+    && file.fileName.length <= 100
+    && (isImage || file.mimeType === "application/pdf")
+    && (kind !== "selfie-with-id" || isImage)
+    && typeof file.version === "string"
+    && file.version.length > 0
+    && Number.isInteger(file.chunkCount)
+    && file.chunkCount > 0
+    && file.chunkCount <= 16
+    && Number.isInteger(file.byteSize)
+    && file.byteSize > 0
+    && file.byteSize <= MAX_VERIFICATION_DOCUMENT_BYTES
+    && Number.isInteger(file.encodedSize)
+    && file.encodedSize > 0
+    && file.encodedSize <= MAX_VERIFICATION_DOCUMENT_ENCODED_SIZE;
+  if (!validMetadata) return undefined;
+
+  const chunks = await Promise.all(Array.from({ length: file.chunkCount }, async (_, index) => {
+    const chunk = await readDocument(fileRef.collection("chunks").doc(index.toString().padStart(3, "0")));
+    const data = chunk.data();
+    return chunk.exists
+      && data.userId === userId
+      && data.kind === kind
+      && data.uploaderId === userId
+      && data.version === file.version
+      && data.index === index
+      && typeof data.data === "string"
+      && data.data.length > 0
+      ? data.data
+      : undefined;
+  }));
+  if (chunks.some((chunk) => !chunk)) return undefined;
+  const base64 = chunks.join("");
+  if (base64.length !== file.encodedSize) return undefined;
+  const bytes = Buffer.from(base64, "base64");
+  if (bytes.length !== file.byteSize) return undefined;
+  return { bytes, mimeType: file.mimeType, fileName: file.fileName };
+}
+
+async function streamVerificationDocument({ request, db }) {
+  const userId = typeof request.query.userId === "string" ? request.query.userId.trim() : "";
+  const kind = typeof request.query.kind === "string" ? request.query.kind : "";
+  if (!userId || !DOCUMENT_KINDS.includes(kind)) throw new ApiError(400, "The verification document reference is invalid.");
+  const document = await readStoredVerificationDocument((reference) => reference.get(), db, userId, kind);
+  if (!document) throw new ApiError(404, "The verification document is unavailable or incomplete.");
+  return document;
 }
 
 function verificationProfileFields(progress) {
@@ -2440,6 +2531,7 @@ function createServer() {
     const snapshot = await db.collection("verificationRequests").where("status", "==", "Pending Verification").limit(100).get();
     return { requests: withIds(snapshot) };
   }));
+  app.get("/api/admin/verifications/document", binaryRoute("superadmin", streamVerificationDocument));
   app.post("/api/admin/verifications/review", route("superadmin", reviewVerification));
   app.post("/api/admin/verifications/document-review", route("superadmin", reviewVerificationDocument));
   app.post("/api/admin/payments/review", route("superadmin", reviewPaymentEvidence));
@@ -2519,4 +2611,4 @@ if (require.main === module) {
   createServer().listen(port, "0.0.0.0", () => console.log(`TaskLink admin API listening on ${port}`));
 }
 
-module.exports = { ApiError, allowedOrigins, cashPinSecret, createServer, findStoredPlatformFeeReceipt, firebaseOptions, firestorePlatformFeeReceiptPath, portalTasksPage, summarizeTopRatedUsers };
+module.exports = { ApiError, allowedOrigins, cashPinSecret, createServer, findStoredPlatformFeeReceipt, firebaseOptions, firestorePlatformFeeReceiptPath, portalTasksPage, readStoredVerificationDocument, summarizeTopRatedUsers };
