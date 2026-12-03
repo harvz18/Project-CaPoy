@@ -129,6 +129,13 @@ export default function IdentityVerificationScreen() {
 
   function chooseUploadSource(kind: CaptureKind) {
     if (!currentUser || capturing || submitting) return;
+    if (Platform.OS === "web") {
+      // React Native's multi-action Alert is not a dependable picker on web.
+      // Open the browser-native chooser directly while this click is still a
+      // user gesture: ID accepts an image or PDF; the selfie accepts an image.
+      void upload(kind, kind === "selfie-with-id" ? "photo-library" : "library");
+      return;
+    }
     const title = kind === "valid-id" ? "Upload government ID" : "Upload selfie with ID";
     const copy = kind === "valid-id"
       ? "Take a photo or choose an image/PDF from Files. Images are compressed before secure upload."
