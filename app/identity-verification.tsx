@@ -3,7 +3,7 @@ import Feather from "@expo/vector-icons/Feather";
 import { Href, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import * as ImagePicker from "expo-image-picker";
-import { ActivityIndicator, Alert, Modal, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, View } from "react-native";
 import { AppText as Text } from "../src/components/AppText";
 import { useApp } from "../src/context/AppContext";
 import {
@@ -58,6 +58,7 @@ export default function IdentityVerificationScreen() {
   const [validIdPath, setValidIdPath] = useState(currentUser?.validIdUrl ?? "");
   const [selfieWithIdPath, setSelfieWithIdPath] = useState(currentUser?.selfieWithIdUrl ?? "");
   const [idTypePickerOpen, setIdTypePickerOpen] = useState(false);
+  const [nativeUploadPickerKind, setNativeUploadPickerKind] = useState<CaptureKind>();
   const [capturing, setCapturing] = useState<CaptureKind>();
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -136,28 +137,14 @@ export default function IdentityVerificationScreen() {
       void upload(kind, kind === "selfie-with-id" ? "photo-library" : "library");
       return;
     }
-    const title = kind === "valid-id" ? "Upload government ID" : "Upload selfie with ID";
-    const copy = kind === "valid-id"
-      ? "Take a photo or choose an image/PDF from Files. Images are compressed before secure upload."
-      : "Take a selfie or choose an image from Files. Images are compressed before secure upload.";
-    Alert.alert(title, copy, [
-      { text: "Camera", onPress: () => void upload(kind, "camera") },
-      { text: "Files", onPress: () => chooseFileSource(kind) },
-      { text: "Cancel", style: "cancel" }
-    ]);
+    setNativeUploadPickerKind(kind);
   }
 
-  function chooseFileSource(kind: CaptureKind) {
-    if (!currentUser || capturing || submitting) return;
-    if (kind === "selfie-with-id") {
-      void upload(kind, "photo-library");
-      return;
-    }
-    Alert.alert("Choose government ID file", "Photos are compressed before upload. PDFs are kept in their original form.", [
-      { text: "Photo", onPress: () => void upload(kind, "photo-library") },
-      { text: "PDF", onPress: () => void upload(kind, "library") },
-      { text: "Cancel", style: "cancel" }
-    ]);
+  function selectNativeUploadSource(source: UploadSource) {
+    const kind = nativeUploadPickerKind;
+    if (!kind) return;
+    setNativeUploadPickerKind(undefined);
+    void upload(kind, source);
   }
 
   async function upload(kind: CaptureKind, source: UploadSource) {
@@ -281,6 +268,30 @@ export default function IdentityVerificationScreen() {
           </Pressable>
         </Pressable>
       </Modal>
+
+      <Modal animationType="fade" transparent visible={Boolean(nativeUploadPickerKind)} onRequestClose={() => setNativeUploadPickerKind(undefined)}>
+        <Pressable style={styles.backdrop} onPress={() => setNativeUploadPickerKind(undefined)}>
+          <Pressable accessibilityViewIsModal onPress={(event) => event.stopPropagation()} style={styles.menu}>
+            <Text style={styles.menuTitle}>{nativeUploadPickerKind === "valid-id" ? "Upload government ID" : "Upload selfie with ID"}</Text>
+            <Text style={styles.menuCopy}>{nativeUploadPickerKind === "valid-id" ? "Use Camera, choose a photo, or select a PDF from your device." : "Use Camera or choose an existing photo from your device."}</Text>
+            <Pressable accessibilityRole="button" onPress={() => selectNativeUploadSource("camera")} style={styles.option}>
+              <Feather accessibilityElementsHidden color={colors.primary} name="camera" size={18} />
+              <Text style={styles.optionText}>Camera</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => selectNativeUploadSource("photo-library")} style={styles.option}>
+              <Feather accessibilityElementsHidden color={colors.primary} name="image" size={18} />
+              <Text style={styles.optionText}>Choose photo</Text>
+            </Pressable>
+            {nativeUploadPickerKind === "valid-id" ? <Pressable accessibilityRole="button" onPress={() => selectNativeUploadSource("library")} style={styles.option}>
+              <Feather accessibilityElementsHidden color={colors.primary} name="file-text" size={18} />
+              <Text style={styles.optionText}>Choose PDF</Text>
+            </Pressable> : null}
+            <Pressable accessibilityRole="button" onPress={() => setNativeUploadPickerKind(undefined)} style={styles.option}>
+              <Text style={[styles.optionText, styles.cancelOptionText]}>Cancel</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -336,6 +347,8 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(17,24,39,0.45)", padding: spacing.lg },
   menu: { maxHeight: "78%", overflow: "hidden", borderRadius: radii.lg, backgroundColor: colors.card, paddingVertical: spacing.sm },
   menuTitle: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, color: colors.text, fontSize: 17, fontWeight: "900" },
+  menuCopy: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, color: colors.muted, fontSize: 13, lineHeight: 18 },
   option: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#E5E9E7", paddingHorizontal: spacing.lg, paddingVertical: spacing.sm },
-  optionText: { flex: 1, color: colors.text, fontSize: 14, lineHeight: 19, fontWeight: "700" }
+  optionText: { flex: 1, color: colors.text, fontSize: 14, lineHeight: 19, fontWeight: "700" },
+  cancelOptionText: { color: colors.muted, textAlign: "center" }
 });
