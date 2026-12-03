@@ -22,6 +22,7 @@ import {
 import { auth, db, storage } from "./firebase";
 
 const maxUploadBytes = 10 * 1024 * 1024;
+const maxVerificationSourceImageBytes = 25 * 1024 * 1024;
 // Identity photos are captured with device cameras that can produce very large
 // images. Limit the native decode size before converting to Base64 so a capture
 // cannot exhaust Android's memory during verification upload.
@@ -60,10 +61,16 @@ function requireFirestoreVerificationServices(ownerId: string) {
   return { firestore: db, user };
 }
 
-function validateFile(file: SelectedFile, allowPdf: boolean) {
+function validateFile(file: SelectedFile, allowPdf: boolean, deferImageSizeLimit = false) {
   const allowed = file.mimeType.startsWith("image/") || (allowPdf && file.mimeType === "application/pdf");
   if (!allowed) throw new Error(allowPdf ? "Choose an image or PDF file." : "Choose an image file.");
   const maximumBytes = allowPdf ? maxFirestoreVerificationDocumentBytes : maxUploadBytes;
+  if (deferImageSizeLimit && file.mimeType.startsWith("image/")) {
+    if (file.size !== undefined && file.size > maxVerificationSourceImageBytes) {
+      throw new Error("Choose an image smaller than 25 MB so it can be prepared securely.");
+    }
+    return;
+  }
   if (file.size !== undefined && file.size > maximumBytes) throw new Error(`Files must be smaller than ${allowPdf ? "5" : "10"} MB.`);
 }
 
@@ -127,7 +134,8 @@ async function pickPrivateFile(
   source: UploadSource,
   allowPdf: boolean,
   fallbackName: string,
-  cameraType: ImagePicker.CameraType = ImagePicker.CameraType.back
+  cameraType: ImagePicker.CameraType = ImagePicker.CameraType.back,
+  deferImageSizeLimit = false
 ) {
   if (source === "camera") {
     const file = await pickImage("camera", fallbackName, {
@@ -136,7 +144,7 @@ async function pickPrivateFile(
       quality: 0.7
     });
     if (!file) return null;
-    validateFile(file, false);
+    validateFile(file, false, deferImageSizeLimit);
     return file;
   }
   const result = await DocumentPicker.getDocumentAsync({
@@ -152,14 +160,14 @@ async function pickPrivateFile(
     mimeType: asset.mimeType ?? "application/octet-stream",
     size: asset.size
   };
-  validateFile(file, allowPdf);
+  validateFile(file, allowPdf, deferImageSizeLimit);
   return file;
 }
 
-async function optimizeCapturedVerificationImage(file: SelectedFile, source: UploadSource) {
-  // Only identity images taken with the camera need this preparation. Files
-  // chosen from the document picker keep their original type and contents.
-  if (source !== "camera" || Platform.OS === "web" || !file.mimeType.startsWith("image/")) return file;
+async function optimizeVerificationImage(file: SelectedFile) {
+  // PDFs retain their original form. Every identity image, whether captured or
+  // selected from Files, is downsampled before Base64 conversion and upload.
+  if (!file.mimeType.startsWith("image/")) return file;
 
   const context = ImageManipulator.manipulate(file.uri, {
     maxWidth: verificationCaptureMaxDimension,
@@ -200,10 +208,11 @@ export async function pickAndUploadPrivateDocument(
     source,
     kind !== "selfie-with-id",
     `${kind}.jpg`,
-    kind === "selfie-with-id" ? ImagePicker.CameraType.front : ImagePicker.CameraType.back
+    kind === "selfie-with-id" ? ImagePicker.CameraType.front : ImagePicker.CameraType.back,
+    true
   );
   if (!selectedFile) return null;
-  const file = await optimizeCapturedVerificationImage(selectedFile, source);
+  const file = await optimizeVerificationImage(selectedFile);
   const { firestore, user } = requireFirestoreVerificationServices(ownerId);
   const base64 = await readFileAsBase64(file.uri, "verification document");
   const byteSize = base64ByteLength(base64);

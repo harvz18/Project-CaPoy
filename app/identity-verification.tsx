@@ -1,10 +1,10 @@
 import Feather from "@expo/vector-icons/Feather";
 import { Href, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, View } from "react-native";
 import { AppText as Text } from "../src/components/AppText";
 import { useApp } from "../src/context/AppContext";
-import { pickAndUploadPrivateDocument } from "../src/services/fileUploadService";
+import { pickAndUploadPrivateDocument, UploadSource } from "../src/services/fileUploadService";
 import { submitVerificationRequest } from "../src/services/verificationService";
 import { colors, radii, spacing } from "../src/theme";
 import type { Role } from "../src/types";
@@ -50,18 +50,31 @@ export default function IdentityVerificationScreen() {
     }
   }, [currentUser, hasPriorityIdentityDocuments, router, submitted]);
 
-  async function capture(kind: CaptureKind) {
+  function chooseUploadSource(kind: CaptureKind) {
+    if (!currentUser || capturing || submitting) return;
+    const title = kind === "valid-id" ? "Upload government ID" : "Upload selfie with ID";
+    const copy = kind === "valid-id"
+      ? "Take a photo or choose an image/PDF from Files. Images are prepared securely before upload."
+      : "Take a selfie or choose an image from Files. Images are prepared securely before upload.";
+    Alert.alert(title, copy, [
+      { text: "Camera", onPress: () => void upload(kind, "camera") },
+      { text: "Files", onPress: () => void upload(kind, "library") },
+      { text: "Cancel", style: "cancel" }
+    ]);
+  }
+
+  async function upload(kind: CaptureKind, source: UploadSource) {
     if (!currentUser || capturing || submitting) return;
     setCapturing(kind);
     setMessage("");
     try {
-      const uploaded = await pickAndUploadPrivateDocument(currentUser.id, kind, "camera");
+      const uploaded = await pickAndUploadPrivateDocument(currentUser.id, kind, source);
       if (!uploaded) return;
       if (kind === "valid-id") setValidIdPath(uploaded.path);
       else setSelfieWithIdPath(uploaded.path);
-      setMessage(kind === "valid-id" ? "Government ID captured securely." : "Matching selfie captured securely.");
+      setMessage(kind === "valid-id" ? "Government ID uploaded securely." : "Matching selfie uploaded securely.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Unable to capture this document.");
+      setMessage(error instanceof Error ? error.message : "Unable to upload this document.");
     } finally {
       setCapturing(undefined);
     }
@@ -70,7 +83,7 @@ export default function IdentityVerificationScreen() {
   async function submit() {
     if (!currentUser || submitting) return;
     if (!validIdType || !validIdPath || !selfieWithIdPath) {
-      setMessage("Choose an ID type and capture both your government ID and matching selfie.");
+      setMessage("Choose an ID type and upload both your government ID and matching selfie.");
       return;
     }
     setSubmitting(true);
@@ -118,20 +131,20 @@ export default function IdentityVerificationScreen() {
 
         <CaptureCard
           complete={Boolean(validIdPath)}
-          description="Use your camera to capture the front of your selected government ID."
+          description="Upload a clear front photo of your selected government ID, or choose an image/PDF from Files."
           disabled={Boolean(capturing) || submitting}
           icon="credit-card"
           loading={capturing === "valid-id"}
-          onPress={() => void capture("valid-id")}
+          onPress={() => chooseUploadSource("valid-id")}
           title="Government ID"
         />
         <CaptureCard
           complete={Boolean(selfieWithIdPath)}
-          description="Use the front camera. Keep your face and the same ID clearly visible in one photo."
+          description="Keep your face and the same ID clearly visible in one photo. You can use Camera or Files."
           disabled={Boolean(capturing) || submitting}
           icon="camera"
           loading={capturing === "selfie-with-id"}
-          onPress={() => void capture("selfie-with-id")}
+          onPress={() => chooseUploadSource("selfie-with-id")}
           title="Selfie holding the same ID"
         />
 
@@ -176,7 +189,7 @@ function CaptureCard({ complete, description, disabled, icon, loading, onPress, 
     <View style={styles.captureIcon}><Feather accessibilityElementsHidden color={colors.primary} name={complete ? "check-circle" : icon} size={22} /></View>
     <View style={styles.captureCopy}><Text style={styles.captureTitle}>{title}</Text><Text style={styles.captureDescription}>{description}</Text></View>
     <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.cameraButton, disabled && styles.disabled, pressed && styles.pressed]}>
-      {loading ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={styles.cameraText}>{complete ? "Retake" : "Camera"}</Text>}
+      {loading ? <ActivityIndicator color={colors.white} size="small" /> : <Text style={styles.cameraText}>{complete ? "Replace" : "Upload"}</Text>}
     </Pressable>
   </View>;
 }
