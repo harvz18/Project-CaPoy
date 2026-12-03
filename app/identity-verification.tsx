@@ -54,11 +54,24 @@ export default function IdentityVerificationScreen() {
     if (!currentUser || capturing || submitting) return;
     const title = kind === "valid-id" ? "Upload government ID" : "Upload selfie with ID";
     const copy = kind === "valid-id"
-      ? "Take a photo or choose an image/PDF from Files. Images are prepared securely before upload."
-      : "Take a selfie or choose an image from Files. Images are prepared securely before upload.";
+      ? "Take a photo or choose an image/PDF from Files. Images are compressed before secure upload."
+      : "Take a selfie or choose an image from Files. Images are compressed before secure upload.";
     Alert.alert(title, copy, [
       { text: "Camera", onPress: () => void upload(kind, "camera") },
-      { text: "Files", onPress: () => void upload(kind, "library") },
+      { text: "Files", onPress: () => chooseFileSource(kind) },
+      { text: "Cancel", style: "cancel" }
+    ]);
+  }
+
+  function chooseFileSource(kind: CaptureKind) {
+    if (!currentUser || capturing || submitting) return;
+    if (kind === "selfie-with-id") {
+      void upload(kind, "photo-library");
+      return;
+    }
+    Alert.alert("Choose government ID file", "Photos are compressed before upload. PDFs are kept in their original form.", [
+      { text: "Photo", onPress: () => void upload(kind, "photo-library") },
+      { text: "PDF", onPress: () => void upload(kind, "library") },
       { text: "Cancel", style: "cancel" }
     ]);
   }
@@ -131,7 +144,7 @@ export default function IdentityVerificationScreen() {
 
         <CaptureCard
           complete={Boolean(validIdPath)}
-          description="Upload a clear front photo of your selected government ID, or choose an image/PDF from Files."
+          description="Upload a clear front photo of your selected government ID, or choose a photo/PDF from Files."
           disabled={Boolean(capturing) || submitting}
           icon="credit-card"
           loading={capturing === "valid-id"}

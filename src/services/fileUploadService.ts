@@ -1,7 +1,6 @@
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as FileSystem from "expo-file-system/legacy";
-import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { Platform } from "react-native";
 import { collection, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
@@ -22,17 +21,10 @@ import {
 import { auth, db, storage } from "./firebase";
 
 const maxUploadBytes = 10 * 1024 * 1024;
-const maxVerificationSourceImageBytes = 25 * 1024 * 1024;
-// Identity photos are captured with device cameras that can produce very large
-// images. Limit the native decode size before converting to Base64 so a capture
-// cannot exhaust Android's memory during verification upload.
-const verificationCaptureMaxDimension = 1280;
-const verificationCaptureQuality = 0.55;
-const compactVerificationImageMaxDimension = 960;
-const compactVerificationImageQuality = 0.45;
-// Keeping the image below this size prevents the Base64 conversion and
-// Firestore chunk creation from retaining several copies in the JS heap.
-const maxPreparedVerificationImageBytes = 900 * 1024;
+// Identity images are limited well below Firestore's 5 MB ceiling so the
+// Base64 conversion and chunk creation stay safe on lower-memory phones.
+const maxVerificationSourceImageBytes = 2 * 1024 * 1024;
+const verificationImageQuality = 0.28;
 // A profile picture is kept as a compact data URL in Firestore so it works on
 // the project's no-Blaze deployment. This stays well under Firestore's 1 MiB
 // document limit even after the URL prefix and the rest of the profile fields.
@@ -46,7 +38,7 @@ export type SelectedFile = {
   base64?: string;
 };
 
-export type UploadSource = "camera" | "library";
+export type UploadSource = "camera" | "library" | "photo-library";
 
 function requireStorage() {
   if (!storage) throw new Error("Firebase Storage is not configured.");
@@ -146,7 +138,16 @@ async function pickPrivateFile(
     const file = await pickImage("camera", fallbackName, {
       mediaTypes: ["images"],
       cameraType,
-      quality: 0.7
+      quality: deferImageSizeLimit ? verificationImageQuality : 0.7
+    });
+    if (!file) return null;
+    validateFile(file, false, deferImageSizeLimit);
+    return file;
+  }
+  if (source === "photo-library") {
+    const file = await pickImage("photo-library", fallbackName, {
+      mediaTypes: ["images"],
+      quality: verificationImageQuality
     });
     if (!file) return null;
     validateFile(file, false, deferImageSizeLimit);
@@ -169,45 +170,14 @@ async function pickPrivateFile(
   return file;
 }
 
-async function saveVerificationImage(uri: string, maxDimension: number, quality: number) {
-  const context = ImageManipulator.manipulate(uri, {
-    maxWidth: maxDimension,
-    maxHeight: maxDimension
-  });
-  try {
-    const image = await context.renderAsync();
-    try {
-      return await image.saveAsync({ compress: quality, format: SaveFormat.JPEG });
-    } finally {
-      image.release();
-    }
-  } finally {
-    context.release();
+async function validatePreparedVerificationImage(file: SelectedFile) {
+  if (!file.mimeType.startsWith("image/") || Platform.OS === "web") return file;
+  const info = await FileSystem.getInfoAsync(file.uri);
+  if (!info.exists) throw new Error("Unable to prepare this image for secure verification. Please choose it again.");
+  if (typeof info.size === "number" && info.size > maxVerificationSourceImageBytes) {
+    throw new Error("This image is still too large after compression. Please choose a clearer photo or retake it in good lighting.");
   }
-}
-
-async function optimizeVerificationImage(file: SelectedFile) {
-  // PDFs retain their original form. Every identity image, whether captured or
-  // selected from Files, is downsampled before Base64 conversion and upload.
-  if (!file.mimeType.startsWith("image/")) return file;
-
-  let result = await saveVerificationImage(file.uri, verificationCaptureMaxDimension, verificationCaptureQuality);
-  let info = await FileSystem.getInfoAsync(result.uri);
-  if (info.exists && typeof info.size === "number" && info.size > maxPreparedVerificationImageBytes) {
-    result = await saveVerificationImage(result.uri, compactVerificationImageMaxDimension, compactVerificationImageQuality);
-    info = await FileSystem.getInfoAsync(result.uri);
-  }
-  if (info.exists && typeof info.size === "number" && info.size > maxPreparedVerificationImageBytes) {
-    throw new Error("This image could not be compressed enough for secure verification. Please choose a clearer photo or retake it in good lighting.");
-  }
-  return {
-    ...file,
-    uri: result.uri,
-    name: file.name.replace(/\.[^.]+$/, "") + ".jpg",
-    mimeType: "image/jpeg",
-    size: info.exists && typeof info.size === "number" ? info.size : undefined,
-    base64: undefined
-  };
+  return { ...file, size: typeof info.size === "number" ? info.size : file.size, base64: undefined };
 }
 
 export async function pickAndUploadPrivateDocument(
@@ -225,11 +195,9 @@ export async function pickAndUploadPrivateDocument(
     true
   );
   if (!selectedFile) return null;
-  const file = await optimizeVerificationImage(selectedFile);
+  const file = await validatePreparedVerificationImage(selectedFile);
   const { firestore, user } = requireFirestoreVerificationServices(ownerId);
-  const base64 = file.mimeType.startsWith("image/")
-    ? await readPreparedVerificationImageAsBase64(file.uri)
-    : await readFileAsBase64(file.uri, "verification document");
+  const base64 = await readVerificationFileAsBase64(file.uri);
   const byteSize = base64ByteLength(base64);
   if (byteSize === 0) throw new Error("The selected verification document is empty.");
   if (byteSize > maxFirestoreVerificationDocumentBytes) {
@@ -395,11 +363,10 @@ function base64ByteLength(base64: string) {
   return Math.floor(base64.length * 3 / 4) - padding;
 }
 
-async function readPreparedVerificationImageAsBase64(uri: string) {
-  // Identity images always pass through ImageManipulator first, which produces
-  // a small app-cache file. Use the stable legacy reader for that file instead
-  // of the newer File.base64() bridge that can terminate some Android devices
-  // while reading a camera result.
+async function readVerificationFileAsBase64(uri: string) {
+  // Keep identity verification on the stable legacy reader. It avoids the
+  // newer File.base64() bridge that can terminate some Android devices while
+  // reading a camera or gallery result.
   if (Platform.OS !== "web") {
     try {
       const base64 = await FileSystem.readAsStringAsync(uri, {
@@ -407,13 +374,25 @@ async function readPreparedVerificationImageAsBase64(uri: string) {
       });
       if (base64) return base64;
     } catch {
-      // A single clear error is surfaced below rather than retrying multiple
-      // native readers against an image that was already prepared in cache.
+      // Files selected from a provider can need an explicit cache copy.
     }
-    throw new Error("Unable to prepare this image for secure verification. Please choose it again.");
+    try {
+      const cacheDirectory = FileSystem.cacheDirectory;
+      if (cacheDirectory) {
+        const cachedUri = `${cacheDirectory}tasklink-verification-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`;
+        await FileSystem.copyAsync({ from: uri, to: cachedUri });
+        const base64 = await FileSystem.readAsStringAsync(cachedUri, {
+          encoding: FileSystem.EncodingType.Base64
+        });
+        if (base64) return base64;
+      }
+    } catch {
+      // Report one clear, actionable error below if the stable readers fail.
+    }
+    throw new Error("Unable to read this verification file. Please choose it again.");
   }
   const response = await fetch(uri);
-  if (!response.ok) throw new Error("Unable to prepare this image for secure verification.");
+  if (!response.ok) throw new Error("Unable to read this verification file.");
   return blobToBase64(await response.blob());
 }
 
