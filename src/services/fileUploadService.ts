@@ -39,6 +39,19 @@ export type SelectedFile = {
 };
 
 export type UploadSource = "camera" | "library" | "photo-library";
+export type VerificationUploadStage = "preparing" | "uploading";
+
+type VerificationUploadResult = {
+  name: string;
+  path: string;
+};
+
+type EncodedVerificationFile = {
+  base64: string;
+  cleanup?: () => Promise<void>;
+};
+
+const activeVerificationUploads = new Map<string, Promise<VerificationUploadResult>>();
 
 function requireStorage() {
   if (!storage) throw new Error("Firebase Storage is not configured.");
@@ -64,7 +77,7 @@ function validateFile(file: SelectedFile, allowPdf: boolean, deferImageSizeLimit
   const maximumBytes = allowPdf ? maxFirestoreVerificationDocumentBytes : maxUploadBytes;
   if (deferImageSizeLimit && file.mimeType.startsWith("image/")) {
     if (file.size !== undefined && file.size > maxVerificationSourceImageBytes) {
-      throw new Error("Choose an image smaller than 25 MB so it can be prepared securely.");
+      throw new Error("Choose an image smaller than 2 MB after compression so it can be uploaded securely.");
     }
     return;
   }
@@ -78,18 +91,24 @@ function safeFileName(name: string) {
 
 async function pickImage(source: UploadSource, fallbackName: string, options: ImagePicker.ImagePickerOptions) {
   if (Platform.OS !== "web") {
-    const permission = source === "camera"
-      ? await ImagePicker.requestCameraPermissionsAsync()
-      : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      throw new Error(source === "camera" ? "Camera access is needed to take a profile photo." : "Photo-library access is needed to choose a profile photo.");
+    if (source === "camera") {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) throw new Error("Camera access is needed to take a photo.");
+    } else if (Platform.OS === "ios") {
+      // Android's system photo picker does not require broad media permission.
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) throw new Error("Photo-library access is needed to choose a photo.");
     }
   }
   const result = source === "camera"
     ? await ImagePicker.launchCameraAsync(options)
     : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled) return null;
-  const asset = result.assets[0];
+  return selectedImagePickerFile(result.assets[0], fallbackName);
+}
+
+function selectedImagePickerFile(asset: ImagePicker.ImagePickerAsset | undefined, fallbackName: string): SelectedFile {
+  if (!asset?.uri) throw new Error("The selected image was unavailable. Please choose it again.");
   const file: SelectedFile = {
     uri: asset.uri,
     name: asset.fileName ?? fallbackName,
@@ -138,7 +157,9 @@ async function pickPrivateFile(
     const file = await pickImage("camera", fallbackName, {
       mediaTypes: ["images"],
       cameraType,
-      quality: deferImageSizeLimit ? verificationImageQuality : 0.7
+      quality: deferImageSizeLimit ? verificationImageQuality : 0.7,
+      base64: false,
+      exif: false
     });
     if (!file) return null;
     validateFile(file, false, deferImageSizeLimit);
@@ -147,7 +168,9 @@ async function pickPrivateFile(
   if (source === "photo-library") {
     const file = await pickImage("photo-library", fallbackName, {
       mediaTypes: ["images"],
-      quality: verificationImageQuality
+      quality: verificationImageQuality,
+      base64: false,
+      exif: false
     });
     if (!file) return null;
     validateFile(file, false, deferImageSizeLimit);
@@ -183,7 +206,8 @@ async function validatePreparedVerificationImage(file: SelectedFile) {
 export async function pickAndUploadPrivateDocument(
   ownerId: string,
   kind: VerificationDocumentKind,
-  source: UploadSource = "library"
+  source: UploadSource = "library",
+  onStage?: (stage: VerificationUploadStage) => void
 ) {
   // A selfie comparison is meaningful only when it is an image; the other
   // review documents retain the project's image-or-PDF support.
@@ -195,47 +219,106 @@ export async function pickAndUploadPrivateDocument(
     true
   );
   if (!selectedFile) return null;
+  return uploadPrivateVerificationDocument(ownerId, kind, selectedFile, onStage);
+}
+
+/** Continues an Android ImagePicker result recovered after MainActivity recreation. */
+export async function uploadPendingImagePickerVerificationDocument(
+  ownerId: string,
+  kind: VerificationDocumentKind,
+  result: ImagePicker.ImagePickerResult,
+  onStage?: (stage: VerificationUploadStage) => void
+) {
+  if (result.canceled) return null;
+  const file = selectedImagePickerFile(result.assets[0], `${kind}.jpg`);
+  return uploadPrivateVerificationDocument(ownerId, kind, file, onStage);
+}
+
+async function uploadPrivateVerificationDocument(
+  ownerId: string,
+  kind: VerificationDocumentKind,
+  selectedFile: SelectedFile,
+  onStage?: (stage: VerificationUploadStage) => void
+): Promise<VerificationUploadResult> {
+  const uploadKey = `${ownerId}:${kind}`;
+  const existingUpload = activeVerificationUploads.get(uploadKey);
+  if (existingUpload) return existingUpload;
+  const operation = persistPrivateVerificationDocument(ownerId, kind, selectedFile, onStage);
+  activeVerificationUploads.set(uploadKey, operation);
+  try {
+    return await operation;
+  } finally {
+    activeVerificationUploads.delete(uploadKey);
+  }
+}
+
+async function persistPrivateVerificationDocument(
+  ownerId: string,
+  kind: VerificationDocumentKind,
+  selectedFile: SelectedFile,
+  onStage?: (stage: VerificationUploadStage) => void
+): Promise<VerificationUploadResult> {
+  onStage?.("preparing");
   const file = await validatePreparedVerificationImage(selectedFile);
   const { firestore, user } = requireFirestoreVerificationServices(ownerId);
-  const base64 = await readVerificationFileAsBase64(file.uri);
-  const byteSize = base64ByteLength(base64);
-  if (byteSize === 0) throw new Error("The selected verification document is empty.");
-  if (byteSize > maxFirestoreVerificationDocumentBytes) {
-    throw new Error("Verification files must be smaller than 5 MB.");
-  }
-  const chunks = splitVerificationDocumentBase64(base64);
-  const version = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-  const createdAt = new Date().toISOString();
-  const fileRef = doc(firestore, "verificationFiles", ownerId, "uploads", kind);
-  const metadata = {
-    userId: ownerId,
-    kind,
-    uploaderId: user.uid,
-    fileName: safeFileName(file.name),
-    mimeType: file.mimeType,
-    byteSize,
-    encodedSize: base64.length,
-    chunkCount: chunks.length,
-    version,
-    status: "uploading",
-    createdAt
-  };
-  await setDoc(fileRef, metadata);
-  for (const [index, data] of chunks.entries()) {
-    const chunkId = index.toString().padStart(3, "0");
-    await setDoc(doc(fileRef, "chunks", chunkId), {
-      id: chunkId,
+  const encodedFile = await readVerificationFileAsBase64(file.uri);
+  try {
+    const { base64 } = encodedFile;
+    const byteSize = base64ByteLength(base64);
+    if (byteSize === 0) throw new Error("The selected verification document is empty.");
+    if (byteSize > maxFirestoreVerificationDocumentBytes) {
+      throw new Error("Verification files must be smaller than 5 MB.");
+    }
+    const chunks = splitVerificationDocumentBase64(base64);
+    const version = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const createdAt = new Date().toISOString();
+    const fileRef = doc(firestore, "verificationFiles", ownerId, "uploads", kind);
+    const previousSnapshot = await getDoc(fileRef);
+    const previousMetadata = previousSnapshot.exists() && previousSnapshot.data().status === "ready"
+      ? previousSnapshot.data()
+      : undefined;
+    const metadata = {
       userId: ownerId,
       kind,
       uploaderId: user.uid,
-      index,
+      fileName: safeFileName(file.name),
+      mimeType: file.mimeType,
+      byteSize,
+      encodedSize: base64.length,
+      chunkCount: chunks.length,
       version,
-      data,
+      status: "uploading",
       createdAt
-    });
+    };
+    onStage?.("uploading");
+    let metadataWritten = false;
+    try {
+      await setDoc(fileRef, metadata);
+      metadataWritten = true;
+      for (const [index, data] of chunks.entries()) {
+        const chunkId = index.toString().padStart(3, "0");
+        await setDoc(doc(fileRef, "chunks", chunkId), {
+          id: chunkId,
+          userId: ownerId,
+          kind,
+          uploaderId: user.uid,
+          index,
+          version,
+          data,
+          createdAt
+        });
+      }
+      await setDoc(fileRef, { ...metadata, status: "ready" });
+    } catch (error) {
+      // A failed replacement must not hide a prior ready document. Its existing
+      // chunks remain intact because the restored metadata points to its version.
+      if (metadataWritten && previousMetadata) await setDoc(fileRef, previousMetadata).catch(() => undefined);
+      throw error;
+    }
+    return { name: file.name, path: createFirestoreVerificationDocumentPath(ownerId, kind) };
+  } finally {
+    await encodedFile.cleanup?.();
   }
-  await setDoc(fileRef, { ...metadata, status: "ready" });
-  return { name: file.name, path: createFirestoreVerificationDocumentPath(ownerId, kind) };
 }
 
 async function pickAndUploadPrivatePaymentFile(
@@ -363,7 +446,7 @@ function base64ByteLength(base64: string) {
   return Math.floor(base64.length * 3 / 4) - padding;
 }
 
-async function readVerificationFileAsBase64(uri: string) {
+async function readVerificationFileAsBase64(uri: string): Promise<EncodedVerificationFile> {
   // Keep identity verification on the stable legacy reader. It avoids the
   // newer File.base64() bridge that can terminate some Android devices while
   // reading a camera or gallery result.
@@ -372,7 +455,7 @@ async function readVerificationFileAsBase64(uri: string) {
       const base64 = await FileSystem.readAsStringAsync(uri, {
         encoding: FileSystem.EncodingType.Base64
       });
-      if (base64) return base64;
+      if (base64) return { base64 };
     } catch {
       // Files selected from a provider can need an explicit cache copy.
     }
@@ -384,7 +467,14 @@ async function readVerificationFileAsBase64(uri: string) {
         const base64 = await FileSystem.readAsStringAsync(cachedUri, {
           encoding: FileSystem.EncodingType.Base64
         });
-        if (base64) return base64;
+        if (base64) {
+          return {
+            base64,
+            cleanup: async () => {
+              await FileSystem.deleteAsync(cachedUri, { idempotent: true }).catch(() => undefined);
+            }
+          };
+        }
       }
     } catch {
       // Report one clear, actionable error below if the stable readers fail.
@@ -393,7 +483,7 @@ async function readVerificationFileAsBase64(uri: string) {
   }
   const response = await fetch(uri);
   if (!response.ok) throw new Error("Unable to read this verification file.");
-  return blobToBase64(await response.blob());
+  return { base64: await blobToBase64(await response.blob()) };
 }
 
 async function readFileAsBase64(uri: string, label: string) {

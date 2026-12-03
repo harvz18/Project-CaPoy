@@ -1,10 +1,17 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Feather from "@expo/vector-icons/Feather";
 import { Href, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { ActivityIndicator, Alert, Modal, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, View } from "react-native";
 import { AppText as Text } from "../src/components/AppText";
 import { useApp } from "../src/context/AppContext";
-import { pickAndUploadPrivateDocument, UploadSource } from "../src/services/fileUploadService";
+import {
+  pickAndUploadPrivateDocument,
+  uploadPendingImagePickerVerificationDocument,
+  UploadSource,
+  VerificationUploadStage
+} from "../src/services/fileUploadService";
 import { submitVerificationRequest } from "../src/services/verificationService";
 import { colors, radii, spacing } from "../src/theme";
 import type { Role } from "../src/types";
@@ -20,6 +27,24 @@ const validIdTypes = [
 ];
 
 type CaptureKind = "valid-id" | "selfie-with-id";
+type UploadStatus = "opening" | VerificationUploadStage | "success" | "error";
+
+const pendingIdentityPickerKey = "tasklink:pending-identity-picker";
+
+function pendingPickerKind(value: string | null, ownerId: string): CaptureKind | undefined {
+  if (!value) return undefined;
+  try {
+    const pending = JSON.parse(value) as { ownerId?: unknown; kind?: unknown };
+    if (pending.ownerId !== ownerId) return undefined;
+    return pending.kind === "valid-id" || pending.kind === "selfie-with-id" ? pending.kind : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isImagePickerError(result: ImagePicker.ImagePickerResult | ImagePicker.ImagePickerErrorResult): result is ImagePicker.ImagePickerErrorResult {
+  return !("canceled" in result);
+}
 
 function homeRoute(role: Role) {
   if (role === "admin") return "/admin" as Href;
@@ -37,6 +62,7 @@ export default function IdentityVerificationScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [message, setMessage] = useState("");
+  const [uploadStatus, setUploadStatus] = useState<UploadStatus>();
 
   const hasPriorityIdentityDocuments = Boolean(currentUser?.validIdUrl?.trim() && currentUser?.selfieWithIdUrl?.trim());
 
@@ -49,6 +75,57 @@ export default function IdentityVerificationScreen() {
       router.replace(homeRoute(currentUser.role));
     }
   }, [currentUser, hasPriorityIdentityDocuments, router, submitted]);
+
+  useEffect(() => {
+    if (Platform.OS !== "android" || !currentUser) return;
+    const ownerId = currentUser.id;
+    let active = true;
+    async function recoverPendingPickerResult() {
+      const storedPending = await AsyncStorage.getItem(pendingIdentityPickerKey);
+      const kind = pendingPickerKind(storedPending, ownerId);
+      if (!kind) {
+        if (storedPending) await AsyncStorage.removeItem(pendingIdentityPickerKey);
+        return;
+      }
+      const result = await ImagePicker.getPendingResultAsync();
+      await AsyncStorage.removeItem(pendingIdentityPickerKey);
+      if (!active || !result) return;
+      if (isImagePickerError(result)) {
+        setUploadStatus("error");
+        setMessage(result.message || "The image picker could not return the selected file. Please try again.");
+        return;
+      }
+      if (result.canceled) return;
+      setCapturing(kind);
+      setUploadStatus("preparing");
+      setMessage("Continuing your selected document…");
+      try {
+        const uploaded = await uploadPendingImagePickerVerificationDocument(ownerId, kind, result, updateUploadStage);
+        if (!active || !uploaded) return;
+        if (kind === "valid-id") setValidIdPath(uploaded.path);
+        else setSelfieWithIdPath(uploaded.path);
+        setUploadStatus("success");
+        setMessage(kind === "valid-id" ? "Government ID uploaded securely." : "Matching selfie uploaded securely.");
+      } catch (error) {
+        if (!active) return;
+        setUploadStatus("error");
+        setMessage(error instanceof Error ? error.message : "Unable to upload this document.");
+      } finally {
+        if (active) setCapturing(undefined);
+      }
+    }
+    void recoverPendingPickerResult().catch(() => {
+      if (!active) return;
+      setUploadStatus("error");
+      setMessage("Unable to recover the selected document. Please choose it again.");
+    });
+    return () => { active = false; };
+  }, [currentUser?.id]);
+
+  function updateUploadStage(stage: VerificationUploadStage) {
+    setUploadStatus(stage);
+    setMessage(stage === "preparing" ? "Preparing image securely…" : "Uploading private document…");
+  }
 
   function chooseUploadSource(kind: CaptureKind) {
     if (!currentUser || capturing || submitting) return;
@@ -79,16 +156,24 @@ export default function IdentityVerificationScreen() {
   async function upload(kind: CaptureKind, source: UploadSource) {
     if (!currentUser || capturing || submitting) return;
     setCapturing(kind);
-    setMessage("");
+    setUploadStatus("opening");
+    setMessage(source === "camera" ? "Opening camera…" : "Opening files…");
+    const canRecoverPicker = Platform.OS === "android" && source !== "library";
     try {
-      const uploaded = await pickAndUploadPrivateDocument(currentUser.id, kind, source);
+      if (canRecoverPicker) {
+        await AsyncStorage.setItem(pendingIdentityPickerKey, JSON.stringify({ ownerId: currentUser.id, kind }));
+      }
+      const uploaded = await pickAndUploadPrivateDocument(currentUser.id, kind, source, updateUploadStage);
       if (!uploaded) return;
       if (kind === "valid-id") setValidIdPath(uploaded.path);
       else setSelfieWithIdPath(uploaded.path);
+      setUploadStatus("success");
       setMessage(kind === "valid-id" ? "Government ID uploaded securely." : "Matching selfie uploaded securely.");
     } catch (error) {
+      setUploadStatus("error");
       setMessage(error instanceof Error ? error.message : "Unable to upload this document.");
     } finally {
+      if (canRecoverPicker) await AsyncStorage.removeItem(pendingIdentityPickerKey).catch(() => undefined);
       setCapturing(undefined);
     }
   }
@@ -96,10 +181,12 @@ export default function IdentityVerificationScreen() {
   async function submit() {
     if (!currentUser || submitting) return;
     if (!validIdType || !validIdPath || !selfieWithIdPath) {
+      setUploadStatus("error");
       setMessage("Choose an ID type and upload both your government ID and matching selfie.");
       return;
     }
     setSubmitting(true);
+    setUploadStatus(undefined);
     setMessage("");
     try {
       await submitVerificationRequest({
@@ -110,8 +197,10 @@ export default function IdentityVerificationScreen() {
         selfieWithIdPath
       });
       setSubmitted(true);
+      setUploadStatus("success");
       setMessage("Identity documents submitted. Opening your home screen while the administrator reviews them…");
     } catch (error) {
+      setUploadStatus("error");
       setMessage(error instanceof Error ? error.message : "Unable to submit your identity documents.");
       setSubmitting(false);
     }
@@ -161,7 +250,7 @@ export default function IdentityVerificationScreen() {
           title="Selfie holding the same ID"
         />
 
-        {message ? <Text accessibilityRole="status" style={[styles.message, submitted ? styles.successMessage : undefined]}>{message}</Text> : null}
+        {message ? <Text accessibilityRole="status" style={[styles.message, uploadStatus === "success" ? styles.successMessage : uploadStatus !== "error" ? styles.progressMessage : undefined]}>{message}</Text> : null}
 
         <Pressable
           accessibilityRole="button"
@@ -232,6 +321,7 @@ const styles = StyleSheet.create({
   submitButton: { minHeight: 52, alignItems: "center", justifyContent: "center", borderRadius: radii.md, marginTop: spacing.sm, backgroundColor: colors.primary },
   submitText: { color: colors.white, fontSize: 15, lineHeight: 20, fontWeight: "800" },
   message: { color: colors.danger, fontSize: 13, lineHeight: 18, fontWeight: "700" },
+  progressMessage: { color: colors.muted },
   successMessage: { color: colors.success },
   footer: { color: colors.muted, fontSize: 12, lineHeight: 18, textAlign: "center" },
   disabled: { opacity: 0.58 },
