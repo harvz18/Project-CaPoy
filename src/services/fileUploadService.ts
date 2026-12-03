@@ -1,6 +1,7 @@
 import * as DocumentPicker from "expo-document-picker";
 import { File } from "expo-file-system";
 import * as FileSystem from "expo-file-system/legacy";
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { Platform } from "react-native";
 import { collection, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
@@ -21,6 +22,11 @@ import {
 import { auth, db, storage } from "./firebase";
 
 const maxUploadBytes = 10 * 1024 * 1024;
+// Identity photos are captured with device cameras that can produce very large
+// images. Limit the native decode size before converting to Base64 so a capture
+// cannot exhaust Android's memory during verification upload.
+const verificationCaptureMaxDimension = 1600;
+const verificationCaptureQuality = 0.65;
 // A profile picture is kept as a compact data URL in Firestore so it works on
 // the project's no-Blaze deployment. This stays well under Firestore's 1 MiB
 // document limit even after the URL prefix and the rest of the profile fields.
@@ -150,6 +156,39 @@ async function pickPrivateFile(
   return file;
 }
 
+async function optimizeCapturedVerificationImage(file: SelectedFile, source: UploadSource) {
+  // Only identity images taken with the camera need this preparation. Files
+  // chosen from the document picker keep their original type and contents.
+  if (source !== "camera" || Platform.OS === "web" || !file.mimeType.startsWith("image/")) return file;
+
+  const context = ImageManipulator.manipulate(file.uri, {
+    maxWidth: verificationCaptureMaxDimension,
+    maxHeight: verificationCaptureMaxDimension
+  });
+  try {
+    const image = await context.renderAsync();
+    try {
+      const result = await image.saveAsync({
+        compress: verificationCaptureQuality,
+        format: SaveFormat.JPEG
+      });
+      return {
+        ...file,
+        uri: result.uri,
+        name: file.name.replace(/\.[^.]+$/, "") + ".jpg",
+        mimeType: "image/jpeg",
+        // The transformed file size is validated from its Base64 data below.
+        size: undefined,
+        base64: undefined
+      };
+    } finally {
+      image.release();
+    }
+  } finally {
+    context.release();
+  }
+}
+
 export async function pickAndUploadPrivateDocument(
   ownerId: string,
   kind: VerificationDocumentKind,
@@ -157,13 +196,14 @@ export async function pickAndUploadPrivateDocument(
 ) {
   // A selfie comparison is meaningful only when it is an image; the other
   // review documents retain the project's image-or-PDF support.
-  const file = await pickPrivateFile(
+  const selectedFile = await pickPrivateFile(
     source,
     kind !== "selfie-with-id",
     `${kind}.jpg`,
     kind === "selfie-with-id" ? ImagePicker.CameraType.front : ImagePicker.CameraType.back
   );
-  if (!file) return null;
+  if (!selectedFile) return null;
+  const file = await optimizeCapturedVerificationImage(selectedFile, source);
   const { firestore, user } = requireFirestoreVerificationServices(ownerId);
   const base64 = await readFileAsBase64(file.uri, "verification document");
   const byteSize = base64ByteLength(base64);
