@@ -20,6 +20,7 @@ export type MerchantProfileAction =
   | 'packages'
   | 'availability'
   | 'operatingHours'
+  | 'contract'
   | 'payouts'
   | 'reviews'
   | 'verification'
@@ -329,11 +330,18 @@ export const MerchantProfileScreen: React.FC<MerchantProfileScreenProps> = ({
                   subtitle="Set your weekly business schedule"
                 />
                 <MenuRow
+                  action="contract"
+                  glyph={'\u25A4'}
+                  label="Provider Contract"
+                  onPress={onSelectAction}
+                  subtitle="Upload or replace your PDF contract"
+                />
+                <MenuRow
                   action="payouts"
                   glyph={'\u20B1'}
-                  label="Payouts & Earnings"
+                  label="Earnings Overview"
                   onPress={onSelectAction}
-                  subtitle="Track income and manage payouts"
+                  subtitle="View earnings, transactions, and payout records"
                 />
                 <MenuRow
                   action="reviews"

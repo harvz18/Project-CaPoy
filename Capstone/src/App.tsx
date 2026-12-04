@@ -20,7 +20,7 @@ import {
   moveMyInboxItemsToTrash,
   restoreMyInboxItems,
 } from './lib/inbox-trash'
-import { calculatePaymentBreakdown, DEFAULT_COMMISSION_RATE } from './lib/pricing'
+import { DEFAULT_COMMISSION_RATE } from './lib/pricing'
 import {
   fetchServiceReviewInsights,
   fetchServiceReviewSummaries,
@@ -103,10 +103,14 @@ import {
   calculateUnallocatedPlanningBudget,
 } from './lib/planning-budget'
 import { rankHomeRecommendations } from './lib/home-recommendations'
+import { confirmProviderSelections } from './lib/confirm-provider-selections'
+import { resolveNotificationTarget, type NotificationRole } from './lib/notification-routing'
+import { isEventFeedbackDue } from './lib/event-feedback-eligibility'
 import {
   cancelClientEventBookings,
   changeMerchantPassword,
   clearMerchantServiceDraft,
+  completeMerchantBooking,
   deleteMerchantPackageListing,
   deleteMerchantServiceListing,
   emptyMerchantPayoutDashboard,
@@ -114,7 +118,6 @@ import {
   confirmV15FoodTastingAttendance,
   fetchClientBookings,
   fetchMerchantBookingRequests,
-  fetchMerchantEarningsOverview,
   fetchMerchantPayoutDashboard,
   fetchMerchantServices,
   loadMerchantServiceDraft,
@@ -122,7 +125,6 @@ import {
   loadCateringFoodTastingSlots,
   loadV15CateringFoodTastingRescheduleSlots,
   MerchantPackageListing,
-  type MerchantEarningsOverview,
   MerchantServiceListing,
   markMerchantNotificationRead,
   markMerchantNotificationsRead,
@@ -196,7 +198,8 @@ import { PlanningStepNavigationProvider } from './components/PlanningStepIndicat
 import type { BookingItem } from './screens/11-BookingScreen'
 import type { PaymentValue } from './screens/12-Payment'
 import type { EventSummaryDetails, EventSummaryOrderItem } from './screens/12-EventSummary'
-import type { ConfirmationReceipt } from './screens/13-Confirmation'
+import { fetchVerifiedPaymentReceipt } from './lib/payment-receipt'
+import type { VerifiedPaymentReceipt } from './lib/verified-receipt'
 import type { LedgerCategory, LedgerTransaction } from './screens/14-EventLedger'
 import {
   fetchConversationMessages,
@@ -363,6 +366,9 @@ const CoordinatorRemittanceDetailsScreen = React.lazy(async () => ({
 const CoordinatorServiceProfileScreen = React.lazy(async () => ({
   default: (await import('./screens/23.2-CoordinatorServiceProfile')).CoordinatorServiceProfileScreen,
 }))
+const CoordinatorPackagesScreen = React.lazy(async () => ({
+  default: (await import('./screens/23.3-CoordinatorPackages')).CoordinatorPackagesScreen,
+}))
 const ClientPlansScreen = React.lazy(async () => ({
   default: (await import('./screens/03.3-ClientPlans')).ClientPlansScreen,
 }))
@@ -420,6 +426,12 @@ const EventSummaryScreen = React.lazy(async () => ({
 const ConfirmationScreen = React.lazy(async () => ({
   default: (await import('./screens/13-Confirmation')).ConfirmationScreen,
 }))
+const ReceivedReviewScreen = React.lazy(async () => ({
+  default: (await import('./screens/26-ReceivedReview')).ReceivedReviewScreen,
+}))
+const ProviderContractScreen = React.lazy(async () => ({
+  default: (await import('./screens/22.5-ProviderContract')).ProviderContractScreen,
+}))
 const EventLedgerScreen = React.lazy(async () => ({
   default: (await import('./screens/14-EventLedger')).EventLedgerScreen,
 }))
@@ -462,11 +474,13 @@ type AppScreen =
   | 'providerBookingDetails'
   | 'providerReviews'
   | 'providerProfile'
+  | 'providerContract'
   | 'providerOperatingHours'
   | 'providerPayouts'
   | 'providerTransactionDetails'
   | 'providerChangePassword'
   | 'providerNotifications'
+  | 'notificationReview'
   | 'accountProfile'
   | 'clientRefunds'
   | 'support'
@@ -475,6 +489,7 @@ type AppScreen =
   | 'coordinatorNotifications'
   | 'coordinatorRemittanceDetails'
   | 'coordinatorServiceProfile'
+  | 'coordinatorPackages'
   | 'assistantHome'
   | 'customerServiceHome'
   | 'adminHome'
@@ -1022,6 +1037,8 @@ export const App: React.FC<AppProps> = ({
   const clientEventDraftStartRequestRef = React.useRef<ReturnType<typeof createClientEventDraft> | null>(null)
   const clientEventDraftStartFailedRef = React.useRef(false)
   const refreshLiveDataInFlightRef = React.useRef<Promise<ClientPlanningState> | null>(null)
+  const pendingSelectionSavesRef = React.useRef(new Set<Promise<boolean>>())
+  const finishSelectionsInFlightRef = React.useRef(false)
   const clientBookingsRequestRef = React.useRef<ReturnType<typeof fetchClientBookings> | null>(null)
   // Keep the resolved role outside the render cycle so the first refresh
   // immediately after sign-in can skip provider-only workspace reads.
@@ -1113,7 +1130,6 @@ export const App: React.FC<AppProps> = ({
   const [isClientNavigationVisible, setIsClientNavigationVisible] = React.useState(true)
   const [isClientHomeRefreshing, setIsClientHomeRefreshing] = React.useState(false)
   const [isClientAppRefreshing, setIsClientAppRefreshing] = React.useState(false)
-  const [homeRecommendationShuffleRevision, setHomeRecommendationShuffleRevision] = React.useState(0)
   const clientNavigationInteractionLockRef = React.useRef(0)
   const keepClientNavigationVisibleForToggle = React.useCallback(() => {
     clientNavigationInteractionLockRef.current = Date.now() + 320
@@ -1151,6 +1167,10 @@ export const App: React.FC<AppProps> = ({
   const [selectedBooking, setSelectedBooking] = React.useState<BookingItem>()
   const selectedBookingEventIdRef = React.useRef<string | undefined>(undefined)
   const [bookingPaymentQuote, setBookingPaymentQuote] = React.useState<EventPaymentQuote>()
+  const [verifiedReceipt, setVerifiedReceipt] = React.useState<VerifiedPaymentReceipt>()
+  const [receiptError, setReceiptError] = React.useState('')
+  const [isLoadingReceipt, setIsLoadingReceipt] = React.useState(false)
+  const receiptRequestRef = React.useRef(0)
   const [isBookingPaymentSheetVisible, setIsBookingPaymentSheetVisible] = React.useState(false)
   const [paymentSettlementContext, setPaymentSettlementContext] =
     React.useState<V14PaymentSettlementContext>()
@@ -1259,6 +1279,8 @@ export const App: React.FC<AppProps> = ({
     ((confirmed: boolean) => void) | undefined
   >(undefined)
   const [selectionCompletionAcknowledged, setSelectionCompletionAcknowledged] = React.useState(false)
+  const [isFinishingSelections, setIsFinishingSelections] = React.useState(false)
+  const [finishSelectionsError, setFinishSelectionsError] = React.useState('')
   const [assignedCoordinator, setAssignedCoordinator] =
     React.useState<AssignedCoordinatorSummary>()
   const [coordinatorAssignmentStatus, setCoordinatorAssignmentStatus] = React.useState<
@@ -1284,6 +1306,8 @@ export const App: React.FC<AppProps> = ({
   const [isModifyingSavedPlanServices, setIsModifyingSavedPlanServices] = React.useState(false)
   const [clientBookings, setClientBookings] = React.useState<BookingItem[]>([])
   const clientBookingsRef = React.useRef<BookingItem[]>([])
+  const submittedFeedbackEventIdsRef = React.useRef(new Set<string>())
+  React.useEffect(() => { submittedFeedbackEventIdsRef.current.clear() }, [authenticatedUserId])
   const [merchantRequests, setMerchantRequests] = React.useState<MerchantBookingRequest[]>([])
   const [merchantServices, setMerchantServices] = React.useState<MerchantServiceListing[]>([])
   const [totalBudget, setTotalBudget] = React.useState(DEFAULT_BUDGET)
@@ -1761,13 +1785,10 @@ export const App: React.FC<AppProps> = ({
   const [merchantPayoutDashboard, setMerchantPayoutDashboard] = React.useState(
     emptyMerchantPayoutDashboard()
   )
-  const [merchantHomeEarnings, setMerchantHomeEarnings] =
-    React.useState<MerchantEarningsOverview>()
   const [merchantPayoutPeriod, setMerchantPayoutPeriod] =
     React.useState<PayoutEarningsPeriod>('30d')
   const [merchantPayoutError, setMerchantPayoutError] = React.useState('')
   const [isMerchantPayoutLoading, setIsMerchantPayoutLoading] = React.useState(false)
-  const [isMerchantHomeEarningsLoading, setIsMerchantHomeEarningsLoading] = React.useState(false)
   const [isMerchantPayoutRefreshing, setIsMerchantPayoutRefreshing] = React.useState(false)
   const [isRequestingMerchantPayout, setIsRequestingMerchantPayout] = React.useState(false)
   const [isSavingMerchantPayoutAccount, setIsSavingMerchantPayoutAccount] = React.useState(false)
@@ -1799,6 +1820,13 @@ export const App: React.FC<AppProps> = ({
     Record<string, ChurchArrangementDraft>
   >({})
   const [coordinatorHomeView, setCoordinatorHomeView] = React.useState<CoordinatorView>('overview')
+  const [coordinatorServiceProfileReturn, setCoordinatorServiceProfileReturn] = React.useState<'coordinatorHome' | 'coordinatorPackages'>('coordinatorHome')
+  const [notificationTaskId, setNotificationTaskId] = React.useState('')
+  const [notificationReview, setNotificationReview] = React.useState<{ id: string; role: 'service_provider' | 'event_coordinator' }>()
+  const [coordinatorNotificationFocus, setCoordinatorNotificationFocus] = React.useState<{ taskId?: string; invitationId?: string }>({})
+  const notificationRouteDataRef = React.useRef({ clientBookings, merchantRequests, coordinatorDashboard, conversations })
+  notificationRouteDataRef.current = { clientBookings, merchantRequests, coordinatorDashboard, conversations }
+  const notificationRouteSequenceRef = React.useRef(0)
   const coordinatorHomeScrollOffsetRef = React.useRef(0)
   const coordinatorWorkspaceSessionRef = React.useRef('')
   const coordinatorWorkspaceRequestRef = React.useRef<Promise<void> | null>(null)
@@ -2166,7 +2194,7 @@ export const App: React.FC<AppProps> = ({
   }
   const openMerchantTab = (tab: MerchantHomeTab) => {
     setHomeReturnScreen('providerHome')
-    if (tab === 'home') setScreen('providerHome')
+    if (tab === 'home') { setNotificationTaskId(''); setScreen('providerHome') }
     if (tab === 'services') setScreen('providerServices')
     if (tab === 'bookings') setScreen('providerBookingRequests')
     if (tab === 'messages') {
@@ -2177,11 +2205,13 @@ export const App: React.FC<AppProps> = ({
   }
   const openCoordinatorTab = (tab: CoordinatorMainTab) => {
     if (tab === 'home') {
+      setCoordinatorNotificationFocus({})
       setCoordinatorHomeView('overview')
       setScreen('coordinatorHome')
       return
     }
     if (tab === 'events' || tab === 'tasks') {
+      setCoordinatorNotificationFocus({})
       setCoordinatorHomeView(tab)
       setScreen('coordinatorHome')
       return
@@ -2455,22 +2485,6 @@ export const App: React.FC<AppProps> = ({
         }]
       : []),
   ]
-  const payableItems =
-    summaryItems.length > 0
-      ? summaryItems
-      : [
-          {
-            category: 'Services',
-            commissionAmount: 0,
-            commissionRate: DEFAULT_COMMISSION_RATE,
-            detail: 'Add services first to build a real order.',
-            id: 'empty-plan',
-            name: 'No selected services yet',
-            price: 0,
-            providerName: 'Not selected',
-            providerPrice: 0,
-          },
-        ]
   const instructionServices = React.useMemo<InstructionModuleService[]>(() => [
     ...selectedServices.map((selected) => {
       const catalogService = catalogServices.find((service) => service.id === selected.id)
@@ -2570,11 +2584,12 @@ export const App: React.FC<AppProps> = ({
           return {
             ...service,
             bookingCount: service.bookingCount ?? previous?.bookingCount,
-            budgetRecommendation: service.budgetRecommendation ?? previous?.budgetRecommendation,
+            budgetRecommendation: service.clientSignalsLoaded ? service.budgetRecommendation : service.budgetRecommendation ?? previous?.budgetRecommendation,
+            decisionOrder: service.clientSignalsLoaded ? service.decisionOrder : service.decisionOrder ?? previous?.decisionOrder,
             isMostBooked: service.isMostBooked ?? previous?.isMostBooked,
             popularityRank: service.popularityRank ?? previous?.popularityRank,
-            rating: service.reviewCount > 0 ? service.rating : previous?.rating ?? service.rating,
-            reviewCount: service.reviewCount > 0 ? service.reviewCount : previous?.reviewCount ?? service.reviewCount,
+            rating: service.rating,
+            reviewCount: service.reviewCount,
           }
         })
         const existingCoordinators = current.filter((service) => service.kind === 'coordinator')
@@ -2901,7 +2916,6 @@ export const App: React.FC<AppProps> = ({
     setIsClientHomeRefreshing(true)
     try {
       await refreshLiveData()
-      setHomeRecommendationShuffleRevision((revision) => revision + 1)
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
       setToastMessage(/network|fetch|offline|internet/i.test(message)
@@ -2923,7 +2937,6 @@ export const App: React.FC<AppProps> = ({
 
     setIsClientAppRefreshing(true)
     void refreshLiveData()
-      .then(() => setHomeRecommendationShuffleRevision((revision) => revision + 1))
       .catch(() => setToastMessage('Unable to refresh right now. Please try again.'))
       .finally(() => setIsClientAppRefreshing(false))
   }, [
@@ -3269,11 +3282,6 @@ export const App: React.FC<AppProps> = ({
 
         if (result.ok && result.data) {
           setMerchantPayoutDashboard(result.data)
-          setMerchantHomeEarnings({
-            currency: result.data.summary.currency,
-            periodEarnings: result.data.summary.periodEarnings,
-            trend: result.data.earningsTrend,
-          })
           setMerchantPayoutError('')
         } else {
           setMerchantPayoutError(result.message ?? 'Unable to load recorded earnings.')
@@ -3295,18 +3303,6 @@ export const App: React.FC<AppProps> = ({
       }
     }
   }, [])
-
-  const loadMerchantHomeEarnings = React.useCallback(async () => {
-    setIsMerchantHomeEarningsLoading(true)
-    const result = await fetchMerchantEarningsOverview()
-    if (result.ok && result.data) setMerchantHomeEarnings(result.data)
-    setIsMerchantHomeEarningsLoading(false)
-  }, [])
-
-  React.useEffect(() => {
-    if (screen !== 'providerHome') return
-    void loadMerchantHomeEarnings()
-  }, [loadMerchantHomeEarnings, screen])
 
   React.useEffect(() => {
     if (screen !== 'clientRefunds') return
@@ -3771,55 +3767,108 @@ export const App: React.FC<AppProps> = ({
     }
   }, [loadClientLastScreen, loadProfileAndRoute, refreshLiveData, restoreClientPlanningResume, setScreen])
 
-  const openNotificationDestination = React.useCallback(
-    (resourceType?: string, resourceId?: string) => {
-      const normalizedType = resourceType?.toLowerCase() ?? ''
-      if (normalizedType.includes('message') || normalizedType.includes('conversation')) {
-        setMessageWorkspace(
-          screenRef.current.startsWith('coordinator') || messageWorkspace === 'coordinator'
-            ? 'coordinator'
-            : homeReturnScreen === 'providerHome'
-              ? 'merchant'
-              : 'client'
-        )
-        setScreen('messages')
+  const openNotificationDestination = React.useCallback(async (resourceType?: string, resourceId?: string) => {
+    const activeRole = activeAccountRoleRef.current
+    if (!['client', 'service_provider', 'event_coordinator'].includes(activeRole)) return
+    const sequence = ++notificationRouteSequenceRef.current
+    const isCurrent = () => sequence === notificationRouteSequenceRef.current && activeAccountRoleRef.current === activeRole
+    const role = activeRole as NotificationRole
+    const type = resourceType?.trim().toLowerCase() ?? ''
+    let eventId: string | undefined
+    if (supabase && resourceId && (type === 'booking_replacement' || type === 'payment' || type === 'booking_payment')) {
+      const table = type === 'booking_replacement' ? 'booking_replacements' : 'payments'
+      try {
+        const { data } = await supabase.from(table).select('event_id').eq('id', resourceId).maybeSingle()
+        eventId = typeof data?.event_id === 'string' ? data.event_id : undefined
+      } catch { /* Continue to the relevant workspace when the record cannot be resolved. */ }
+      if (!isCurrent()) return
+    }
+    let data = notificationRouteDataRef.current
+    const resolve = () => resolveNotificationTarget({
+      role, resourceType, resourceId, eventId,
+      clientBookings: data.clientBookings, providerBookings: data.merchantRequests,
+      coordinatorEvents: data.coordinatorDashboard.events, coordinatorInvitations: data.coordinatorDashboard.invitations,
+      coordinatorTasks: data.coordinatorDashboard.tasks, conversations: data.conversations,
+    })
+    let target = resolve()
+    if (resourceId && target.kind === 'messages') {
+      try {
+        const conversations = await fetchConversations()
+        if (!isCurrent()) return
+        setConversations(conversations)
+        data = { ...data, conversations }
+        target = resolve()
+      } catch { /* The message list remains available if the conversation cannot be loaded. */ }
+    }
+    if (resourceId && ['clientBookings', 'providerBookings', 'coordinatorHome'].includes(target.kind)) {
+      try {
+        if (role === 'client') {
+          const bookings = await fetchClientBookings()
+          if (!isCurrent()) return
+          setClientBookings(bookings)
+          data = { ...data, clientBookings: bookings }
+        } else if (role === 'service_provider') {
+          const bookings = await fetchMerchantBookingRequests()
+          if (!isCurrent()) return
+          setMerchantRequests(bookings)
+          data = { ...data, merchantRequests: bookings }
+        } else {
+          const result = await fetchCoordinatorDashboard()
+          if (!isCurrent()) return
+          if (result.ok && result.data) { setCoordinatorDashboard(result.data); data = { ...data, coordinatorDashboard: result.data } }
+        }
+        target = resolve()
+      } catch { /* The fallback below explains that the linked item could not be opened. */ }
+    }
+    if (!isCurrent()) return
+    if (role === 'client') setHomeReturnScreen('clientHome')
+    if (role === 'service_provider') setHomeReturnScreen('providerHome')
+    if (target.kind === 'conversation') {
+      const conversation = data.conversations.find((item) => item.id === target.id)
+      setMessageWorkspace(role === 'event_coordinator' ? 'coordinator' : role === 'service_provider' ? 'merchant' : 'client')
+      if (conversation) { void openExistingConversation(conversation, 'messages'); return }
+    }
+    if (target.kind === 'messages' || target.kind === 'conversation') {
+      setMessageWorkspace(role === 'event_coordinator' ? 'coordinator' : role === 'service_provider' ? 'merchant' : 'client')
+      setScreen('messages'); return
+    }
+    if (target.kind === 'clientBooking') {
+      const booking = data.clientBookings.find((item) => item.id === target.id)
+      if (booking) {
+        setSelectedBooking(booking)
+        setBookingPaymentQuote(undefined)
+        if (booking.eventId) void fetchMyEventPaymentQuoteV14(booking.eventId).then((result) => { if (isCurrent() && selectedBookingEventIdRef.current === booking.eventId && result.ok && result.paymentQuote) setBookingPaymentQuote(result.paymentQuote) })
+        setScreen(target.review && isEventFeedbackDue(booking) && !submittedFeedbackEventIdsRef.current.has(booking.eventId ?? booking.id) ? 'eventFeedback' : 'bookingDetails')
         return
       }
-      if (normalizedType === 'event_cash_remittance' && resourceId) {
-        setCoordinatorRemittanceEventId(resourceId)
-        setScreen('coordinatorRemittanceDetails')
-        return
+    }
+    if (target.kind === 'providerBooking') {
+      const booking = data.merchantRequests.find((item) => item.id === target.id)
+      if (booking) { setSelectedMerchantRequest(booking); setScreen('providerBookingRequestDetails'); return }
+    }
+    if (target.kind === 'providerTask') {
+      if (!data.merchantRequests.length) {
+        try { const bookings = await fetchMerchantBookingRequests(); if (!isCurrent()) return; setMerchantRequests(bookings) } catch { /* The task remains visible even if its booking cannot be loaded. */ }
       }
-      if (normalizedType.includes('payment') || normalizedType.includes('payout')) {
-        setScreen(homeReturnScreen === 'providerHome' ? 'providerPayouts' : 'eventLedger')
-        return
-      }
-      if (normalizedType.includes('review')) {
-        setScreen(homeReturnScreen === 'providerHome' ? 'providerReviews' : 'bookings')
-        return
-      }
-      if (
-        normalizedType.includes('booking')
-        || normalizedType.includes('event')
-        || normalizedType.includes('coordinator')
-      ) {
-        if (screenRef.current.startsWith('coordinator')) setScreen('coordinatorHome')
-        else setScreen(homeReturnScreen === 'providerHome' ? 'providerBookingRequests' : 'bookings')
-        return
-      }
-      if (!screenRef.current.startsWith('coordinator') && homeReturnScreen !== 'providerHome') {
-        setMessageWorkspace('client')
-      }
-      setScreen(
-        screenRef.current.startsWith('coordinator')
-          ? 'coordinatorNotifications'
-          : homeReturnScreen === 'providerHome'
-            ? 'providerNotifications'
-            : 'notifications'
-      )
-    },
-    [homeReturnScreen, messageWorkspace, setScreen]
-  )
+      if (!isCurrent()) return
+      setNotificationTaskId(target.id); setScreen('providerHome'); return
+    }
+    if (target.kind === 'coordinatorTask') { coordinatorHomeScrollOffsetRef.current = 0; setCoordinatorNotificationFocus({ taskId: target.id }); setCoordinatorHomeView('tasks'); setScreen('coordinatorHome'); return }
+    if (target.kind === 'coordinatorInvitation') { coordinatorHomeScrollOffsetRef.current = 0; setCoordinatorNotificationFocus({ invitationId: target.id }); setCoordinatorHomeView('overview'); setScreen('coordinatorHome'); return }
+    if (target.kind === 'coordinatorEvent') { setSelectedCoordinatorEventId(target.id); setScreen('coordinatorEventDetails'); return }
+    if (target.kind === 'coordinatorRemittance') { setCoordinatorRemittanceEventId(target.id); setScreen('coordinatorRemittanceDetails'); return }
+    if (target.kind === 'receivedReview' && role !== 'client') { setNotificationReview({ id: target.id, role }); setScreen('notificationReview'); return }
+    if (target.kind === 'coordinatorWallet') { coordinatorHomeScrollOffsetRef.current = 0; setCoordinatorNotificationFocus({}); setCoordinatorHomeView('overview'); setScreen('coordinatorHome'); return }
+    if (target.kind === 'providerPayouts') { setScreen('providerPayouts'); return }
+    if (target.kind === 'providerReviews') { setScreen('providerReviews'); return }
+    if (target.kind === 'clientBookings' || target.kind === 'providerBookings' || target.kind === 'coordinatorHome') {
+      setToastMessage('The linked item is unavailable. Showing your current workspace.')
+      setScreen(target.kind === 'clientBookings' ? 'bookings' : target.kind === 'providerBookings' ? 'providerBookingRequests' : 'coordinatorHome')
+      return
+    }
+    if (role === 'client') setMessageWorkspace('client')
+    setScreen(role === 'event_coordinator' ? 'coordinatorNotifications' : role === 'service_provider' ? 'providerNotifications' : 'notifications')
+  }, [openExistingConversation, setScreen])
 
   React.useEffect(() => {
     const notificationModule = Notifications
@@ -3867,7 +3916,7 @@ export const App: React.FC<AppProps> = ({
     const responseSubscription = notificationModule.addNotificationResponseReceivedListener(
       (response) => {
         const route = readNotificationRouteData(response.notification)
-        openNotificationDestination(route.resourceType, route.resourceId)
+        void openNotificationDestination(route.resourceType, route.resourceId)
         void refreshLiveData()
       }
     )
@@ -3876,7 +3925,7 @@ export const App: React.FC<AppProps> = ({
       void notificationModule.getLastNotificationResponseAsync().then((response) => {
         if (!response) return
         const route = readNotificationRouteData(response.notification)
-        openNotificationDestination(route.resourceType, route.resourceId)
+        void openNotificationDestination(route.resourceType, route.resourceId)
         void notificationModule.clearLastNotificationResponseAsync()
       })
     }
@@ -4413,7 +4462,7 @@ export const App: React.FC<AppProps> = ({
       setToastMessage('Service Added. Proceed with the next category.')
       openPlanningHub(undefined, nextPlanningCategory ?? categoryNameToId(optimisticSelection.category))
 
-      void (async () => {
+      const pendingSave = (async () => {
         const {
           data: { session },
           error: sessionError,
@@ -4422,7 +4471,7 @@ export const App: React.FC<AppProps> = ({
           setSelectedServices((current) => current.filter((service) => service.id !== optimisticSelection.id))
           setToastMessage('Your session expired. The service was not added. Sign in again with your client account.')
           openLogin('roleSelection')
-          return
+          return false
         }
 
         let result = await saveServiceSelection({
@@ -4444,7 +4493,7 @@ export const App: React.FC<AppProps> = ({
             : result.message
           setToastMessage(message ?? 'Unable to add the service. Your selection was restored.')
           await refreshLiveData()
-          return
+          return false
         }
 
         if (directCateringFallbackServiceId === value.service.id) {
@@ -4457,10 +4506,14 @@ export const App: React.FC<AppProps> = ({
           // The selection is already committed. A later refresh failure must
           // not roll back a successful server-side save.
         }
+        return true
       })().catch(() => {
         setSelectedServices((current) => current.filter((service) => service.id !== optimisticSelection.id))
         setToastMessage('Unable to add the service. Your selection was restored.')
+        return false
       })
+      pendingSelectionSavesRef.current.add(pendingSave)
+      void pendingSave.then(() => pendingSelectionSavesRef.current.delete(pendingSave))
       return true
     }
 
@@ -4781,6 +4834,7 @@ export const App: React.FC<AppProps> = ({
       setScreen('providerStandalonePackage')
     }
     if (action === 'availability') setScreen('providerAvailability')
+    if (action === 'contract') setScreen('providerContract')
     if (action === 'operatingHours') setScreen('providerOperatingHours')
     if (action === 'payouts') setScreen('providerPayouts')
     if (action === 'reviews') setScreen('providerReviews')
@@ -5113,6 +5167,27 @@ export const App: React.FC<AppProps> = ({
     setToastMessage(message)
     setScreen('providerBookingRequestDetails')
     return { ok: true, message }
+  }
+
+  const handleFinishClearedService = async (request: MerchantBookingRequest) => {
+    if (completingBookingId) return { ok: false, message: 'A completion is already being saved.' }
+    setCompletingBookingId(request.id)
+    try {
+      const result = await completeMerchantBooking(request.id)
+      if (!result.ok) return { ok: false, message: result.message ?? 'Unable to finish this service.' }
+      const refreshed = await refreshLiveData().then(() => true).catch(() => false)
+      setSelectedMerchantRequest((current) => {
+        if (!current || current.eventId !== request.eventId) return current
+        const services = current.services?.map((service) => service.id === request.id ? { ...service, status: 'completed' as const } : service)
+        const statuses = services?.map((service) => service.status) ?? ['completed']
+        const status: BookingRequestStatus = statuses.includes('new') ? 'new' : statuses.includes('confirmed') ? 'confirmed' : statuses.includes('completed') ? 'completed' : 'cancelled'
+        return { ...current, services, status }
+      })
+      setToastMessage(refreshed ? 'Service marked finished.' : 'Service marked finished. Refresh later for the latest booking details.')
+      return { ok: true }
+    } catch {
+      return { ok: false, message: 'Unable to finish this service. Please try again.' }
+    } finally { setCompletingBookingId('') }
   }
 
   const handleClientBookingCancellation = async (reason: string) => {
@@ -5528,6 +5603,66 @@ export const App: React.FC<AppProps> = ({
     return undefined
   }
 
+  const finishServiceSelections = async (destination: 'budget' | 'continue') => {
+    if (finishSelectionsInFlightRef.current) return false
+    if (!selectedServices.length && !assignedCoordinator) {
+      setFinishSelectionsError('Choose at least one service or coordinator before continuing.')
+      return false
+    }
+    if (requiresCoordinatorSelection && !assignedCoordinator) {
+      setFinishSelectionsError('Choose an event coordinator before continuing.')
+      return false
+    }
+
+    finishSelectionsInFlightRef.current = true
+    setIsFinishingSelections(true)
+    setFinishSelectionsError('')
+    const expectedIds = selectedServices.map((selection) => {
+      const service = catalogServices.find((item) => item.id === selection.id || item.bookingServiceId === selection.id)
+      return [selection.id, service?.bookingServiceId].filter((id): id is string => Boolean(id))
+    })
+    try {
+      const refreshed = await confirmProviderSelections({
+        coordinatorId: assignedCoordinator?.id,
+        expectedIds,
+        pendingSaves: Array.from(pendingSelectionSavesRef.current),
+        loadSnapshot: async () => {
+          await flushBudgetAutosave()
+          if (refreshLiveDataInFlightRef.current) await refreshLiveDataInFlightRef.current
+          return fetchClientPlanningState({ strict: true })
+        },
+      })
+      if (savedPlanReview?.eventId && !await recheckSavedPlan()) {
+        throw new Error('Unable to refresh the saved plan. Please try again.')
+      }
+
+      const refreshedBudget = {
+        allocations: refreshed.budgetAllocations ?? [],
+        budget: refreshed.totalBudget ?? 0,
+        priorities: refreshed.budgetPriorities ?? [],
+      }
+      persistClientPlanningResume({ budgetDraft: refreshedBudget })
+      setTotalBudget(refreshedBudget.budget)
+      setBudgetAllocations(refreshedBudget.allocations)
+      setBudgetPriorities(refreshedBudget.priorities)
+      setSelectedServices(refreshed.selectedServices)
+      setAssignedCoordinator(refreshed.assignedCoordinator)
+      setToastMessage('Selections saved. Your event plan and budget are up to date.')
+      if (destination === 'budget') openBudgetAllocationFromServices()
+      else {
+        setMaxPlanningStep((current) => Math.max(current, 4))
+        setScreen('instructionModule')
+      }
+      return true
+    } catch (error) {
+      setFinishSelectionsError(error instanceof Error ? error.message : 'Unable to refresh your plan. Please try again.')
+      return false
+    } finally {
+      finishSelectionsInFlightRef.current = false
+      setIsFinishingSelections(false)
+    }
+  }
+
   const savePlanForLater = async () => {
     if (isSavingPlanForLater) return
     await runOnce('save-booking-plan-for-later', async () => {
@@ -5596,6 +5731,21 @@ export const App: React.FC<AppProps> = ({
       return result.paymentQuote
     } finally {
       setIsLoadingBookingPaymentQuote(false)
+    }
+  }
+
+  const loadVerifiedReceipt = async (eventId: string) => {
+    const requestId = ++receiptRequestRef.current
+    setVerifiedReceipt(undefined)
+    setReceiptError('')
+    setIsLoadingReceipt(true)
+    try {
+      const receipt = await fetchVerifiedPaymentReceipt(eventId)
+      if (receiptRequestRef.current === requestId) setVerifiedReceipt(receipt)
+    } catch (error) {
+      if (receiptRequestRef.current === requestId) setReceiptError(error instanceof Error ? error.message : 'Unable to load receipt.')
+    } finally {
+      if (receiptRequestRef.current === requestId) setIsLoadingReceipt(false)
     }
   }
 
@@ -6042,23 +6192,7 @@ export const App: React.FC<AppProps> = ({
     return true
   }
 
-  const homeRecommendations = React.useMemo(() => {
-    const rankedRecommendations = rankHomeRecommendations(catalogServices)
-    if (!homeRecommendationShuffleRevision || rankedRecommendations.length < 2) return rankedRecommendations
-
-    // Shuffle only after an explicit client refresh. The ranked set remains the
-    // same; this simply varies the order clients see from one refresh to the next.
-    const shuffledRecommendations = [...rankedRecommendations]
-    let randomState = homeRecommendationShuffleRevision >>> 0
-    for (let index = shuffledRecommendations.length - 1; index > 0; index -= 1) {
-      randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0
-      const swapIndex = randomState % (index + 1)
-      const recommendationAtIndex = shuffledRecommendations[index]
-      shuffledRecommendations[index] = shuffledRecommendations[swapIndex]
-      shuffledRecommendations[swapIndex] = recommendationAtIndex
-    }
-    return shuffledRecommendations
-  }, [catalogServices, homeRecommendationShuffleRevision])
+  const homeRecommendations = React.useMemo(() => rankHomeRecommendations(catalogServices), [catalogServices])
   const homeCoordinators = React.useMemo(
     () => catalogServices.filter((service) => service.kind === 'coordinator' && service.isMock !== true),
     [catalogServices]
@@ -6155,6 +6289,8 @@ export const App: React.FC<AppProps> = ({
           favoritePendingServiceIds={favoritePendingServiceIds}
           favoriteServiceIds={favoriteServiceIds}
           hasUnreadBookingUpdates={hasUnreadBookingUpdates}
+          notifications={notifications}
+          unreviewedBookings={clientBookings.filter((booking) => isEventFeedbackDue(booking) && !submittedFeedbackEventIdsRef.current.has(booking.eventId ?? booking.id))}
           isRefreshing={isClientHomeRefreshing}
           coordinators={homeCoordinators}
           recommendations={homeRecommendations}
@@ -6177,6 +6313,12 @@ export const App: React.FC<AppProps> = ({
             setClientRefundsReturnScreen('clientHome')
             setScreen('clientRefunds')
           }}
+          onOpenNotifications={() => { setHomeReturnScreen('clientHome'); setMessageWorkspace('client'); setScreen('notifications') }}
+          onSelectNotification={(notification) => {
+            if (!notification.isRead) { void markMerchantNotificationRead(notification).then(() => refreshLiveData()) }
+            void openNotificationDestination(notification.resourceType, notification.resourceId)
+          }}
+          onReviewBooking={(booking) => { setSelectedBooking(booking); setScreen('eventFeedback') }}
           onRefresh={refreshClientHome}
           onOpenSavedPlans={() => setScreen('clientPlans')}
           onScrollDirectionChange={(direction) => {
@@ -6220,18 +6362,7 @@ export const App: React.FC<AppProps> = ({
   )
 
   const openClientInboxNotification = (notification: MerchantNotification) => {
-    if (notification.category === 'message') {
-      setMessageWorkspace('client')
-      setScreen('messages')
-      return
-    }
-    if (notification.category === 'payment') {
-      setScreen('eventLedger')
-      return
-    }
-    if (notification.category === 'review' || notification.category === 'booking') {
-      setScreen('bookings')
-    }
+    void openNotificationDestination(notification.resourceType, notification.resourceId)
   }
 
   const renderMessagesWorkspace = (initialInboxTab: ClientInboxTab = 'messages') => (
@@ -6565,18 +6696,30 @@ export const App: React.FC<AppProps> = ({
         return (
           <MerchantHomeScreen
             businessName={userName}
-            earnings={merchantHomeEarnings}
+            notifications={notifications}
+            focusTaskId={notificationTaskId}
+            onClearTaskFocus={() => setNotificationTaskId('')}
+            onSelectNotification={(notification) => {
+              if (!notification.isRead) { void markMerchantNotificationRead(notification).then(() => refreshLiveData()) }
+              void openNotificationDestination(notification.resourceType, notification.resourceId)
+            }}
             hasUnreadNotifications={notifications.some((notification) => !notification.isRead)}
-            isEarningsLoading={isMerchantHomeEarningsLoading}
             showBottomNavigation={false}
+            taskEvents={merchantRequests.filter((request) => Boolean(request.eventId)).map((request) => ({
+              id: request.eventId as string,
+              name: request.eventName || 'Event',
+              date: request.eventDate || 'Date pending',
+            }))}
             scheduleItems={merchantRequests
-              .filter((request) => request.status === 'confirmed')
-              .slice(0, 4)
+              .filter((request) => request.status === 'new' || request.status === 'confirmed')
               .map((request) => ({
+                date: request.eventDate,
                 id: request.id,
+                kind: request.status === 'new' ? 'action' as const : 'event' as const,
                 location: request.venue || request.location || 'Venue to be confirmed',
-                time: request.eventDate,
+                time: request.requestedTime || 'Time to be confirmed',
                 title: request.eventName || 'Event',
+                urgent: request.status === 'new',
               }))}
             stats={{
               activeEvents: merchantRequests.filter(
@@ -6588,10 +6731,6 @@ export const App: React.FC<AppProps> = ({
             onOpenNotifications={() => {
               setHomeReturnScreen('providerHome')
               setScreen('notifications')
-            }}
-            onOpenEarnings={() => {
-              setHomeReturnScreen('providerHome')
-              setScreen('providerPayouts')
             }}
             onSelectQuickAction={(action) => {
               setHomeReturnScreen('providerHome')
@@ -6607,6 +6746,13 @@ export const App: React.FC<AppProps> = ({
               setSelectedMerchantRequest(
                 merchantRequests.find((request) => request.id === item.id)
               )
+              setHomeReturnScreen('providerHome')
+              setScreen('providerBookingRequestDetails')
+            }}
+            onOpenTaskEvent={(eventId) => {
+              const request = merchantRequests.find((item) => item.eventId === eventId)
+              if (!request) { setToastMessage('This booking is no longer available.'); return }
+              setSelectedMerchantRequest(request)
               setHomeReturnScreen('providerHome')
               setScreen('providerBookingRequestDetails')
             }}
@@ -6913,6 +7059,7 @@ export const App: React.FC<AppProps> = ({
             request={selectedMerchantRequest}
             completingBookingId={completingBookingId}
             processingBookingId={processingMerchantBookingId}
+            providerName={userName}
             onAccept={handleBookingDecision}
             onBack={() => setScreen('providerBookingRequests')}
             onDecline={(value) => {
@@ -6923,6 +7070,7 @@ export const App: React.FC<AppProps> = ({
               void openBookingConversationFor(request.id, 'providerBookingRequestDetails')
             }
             onCompletionPayment={handleBookingCompletionPayment}
+            onCompleteService={handleFinishClearedService}
             onFoodTastingResponse={handleProviderFoodTastingResponse}
             onSubmitFoodTastingFinalMenu={handleProviderFoodTastingFinalMenu}
             onSavePhotoVideoPreEventPlan={handleSavePhotoVideoPreEventPlan}
@@ -6967,14 +7115,10 @@ export const App: React.FC<AppProps> = ({
         return (
           <ReviewPerformanceScreen
             onBack={() => setScreen('providerProfile')}
-            onOpenAccount={() => setScreen('providerProfile')}
-            onReplyToReview={() => {
-              setMessageWorkspace('merchant')
-              setScreen('messages')
-            }}
-            onSelectReview={() => setScreen('providerReviews')}
           />
         )
+      case 'providerContract':
+        return <ProviderContractScreen onBack={() => setScreen('providerProfile')} />
       case 'providerProfile':
         return (
           <MerchantProfileScreen
@@ -7112,13 +7256,7 @@ export const App: React.FC<AppProps> = ({
               void saveNotificationPreferences(preferences)
             }
             onSelectNotification={(notification) => {
-              if (notification.category === 'booking') setScreen('providerBookingRequests')
-              if (notification.category === 'payment') setScreen('providerPayouts')
-              if (notification.category === 'message') {
-                setMessageWorkspace('merchant')
-                setScreen('messages')
-              }
-              if (notification.category === 'review') setScreen('providerReviews')
+              void openNotificationDestination(notification.resourceType, notification.resourceId)
             }}
           />
         )
@@ -7130,6 +7268,14 @@ export const App: React.FC<AppProps> = ({
             busyInvitationId={busyCoordinatorInvitationId}
             busyTaskId={busyCoordinatorTaskId}
             dashboard={coordinatorDashboard}
+            notifications={notifications}
+            focusTaskId={coordinatorNotificationFocus.taskId}
+            focusInvitationId={coordinatorNotificationFocus.invitationId}
+            onClearNotificationFocus={() => setCoordinatorNotificationFocus({})}
+            onSelectNotification={(notification) => {
+              if (!notification.isRead) { void markMerchantNotificationRead(notification).then(() => refreshLiveData()) }
+              void openNotificationDestination(notification.resourceType, notification.resourceId)
+            }}
             errorMessage={coordinatorError}
             hasUnreadEventUpdates={hasUnreadEventUpdates}
             hasUnreadTaskUpdates={hasUnreadTaskUpdates}
@@ -7149,7 +7295,8 @@ export const App: React.FC<AppProps> = ({
             onOpenMessages={() => openCoordinatorTab('messages')}
             onOpenNotifications={() => setScreen('coordinatorNotifications')}
             onOpenProfile={() => openAccountProfile('coordinatorHome')}
-            onOpenServiceProfile={() => setScreen('coordinatorServiceProfile')}
+            onOpenServiceProfile={() => { setCoordinatorServiceProfileReturn('coordinatorHome'); setScreen('coordinatorServiceProfile') }}
+            onOpenPackages={() => setScreen('coordinatorPackages')}
             onRefresh={() => void loadCoordinatorWorkspace(true)}
             onRespondInvitation={(invitation, accepted) =>
               void handleCoordinatorInvitationResponse(invitation, accepted)
@@ -7209,13 +7356,15 @@ export const App: React.FC<AppProps> = ({
       case 'coordinatorServiceProfile':
         return (
           <CoordinatorServiceProfileScreen
-            onBack={() => setScreen('coordinatorHome')}
+            onBack={() => setScreen(coordinatorServiceProfileReturn)}
             onSaved={(message) => {
               setToastMessage(message)
               void refreshLiveData()
             }}
           />
         )
+      case 'coordinatorPackages':
+        return <CoordinatorPackagesScreen onBack={() => setScreen('coordinatorHome')} onOpenPricing={() => { setCoordinatorServiceProfileReturn('coordinatorPackages'); setScreen('coordinatorServiceProfile') }} onSaved={(message) => { setToastMessage(message); void refreshLiveData() }} />
       case 'coordinatorNotifications':
         return (
           <NotificationScreen
@@ -7231,18 +7380,7 @@ export const App: React.FC<AppProps> = ({
               mutateInboxTrash('trash', [{ ids: notificationIds, itemType: 'notification' }])}
             onOpenTrash={(scope) => void openInboxTrash(scope)}
             onSelectNotification={(notification) => {
-              void markMerchantNotificationRead(notification).then(() => refreshLiveData())
-              if (notification.category === 'message') {
-                openCoordinatorTab('messages')
-              } else if (
-                notification.resourceType === 'event_cash_remittance'
-                && notification.resourceId
-              ) {
-                setCoordinatorRemittanceEventId(notification.resourceId)
-                setScreen('coordinatorRemittanceDetails')
-              } else {
-                setScreen('coordinatorHome')
-              }
+              void openNotificationDestination(notification.resourceType, notification.resourceId)
             }}
             variant="coordinator"
           />
@@ -7260,6 +7398,8 @@ export const App: React.FC<AppProps> = ({
             }
           />
         )
+      case 'notificationReview':
+        return notificationReview ? <ReceivedReviewScreen id={notificationReview.id} role={notificationReview.role} onBack={() => setScreen(notificationReview.role === 'event_coordinator' ? 'coordinatorNotifications' : 'providerNotifications')} /> : null
       case 'adminHome':
         return (
           <RoleHomePlaceholderScreen
@@ -7422,13 +7562,15 @@ export const App: React.FC<AppProps> = ({
                   && service.bookingServiceId !== replacementBooking.serviceId
                 )) && (!changingServiceSelection || (
                   service.categoryName.toLowerCase() === changingServiceSelection.category.toLowerCase()
-                  && service.id !== changingServiceSelection.id
                 ))
               )
             )}
             hasBudget={hasConfiguredPlanningBudget}
             selectedServiceCount={selectedServices.length}
             selectedServices={selectedServices}
+            reviewingServiceId={serviceBrowseMode === 'planning'
+              ? homeServiceProfile?.source === 'marketplace' ? homeServiceProfile.service.id : expertCoordinatorProfile?.id
+              : undefined}
             assignedCoordinator={assignedCoordinator}
             coordinatorAssignmentStatus={coordinatorAssignmentStatus}
             coordinatorPackage={selectedCoordinatorPackage}
@@ -7447,6 +7589,9 @@ export const App: React.FC<AppProps> = ({
             remainingBudget={unallocatedPlanBudget}
             unallocatedCategoryCount={unallocatedPlanningCategoryCount}
             planningSelectionsComplete={planningSelectionsComplete}
+            isFinishingSelections={isFinishingSelections}
+            finishSelectionsError={finishSelectionsError}
+            onDoneSelections={() => finishServiceSelections('budget')}
             showSelectionCompletionModal={planningSelectionsComplete && !selectionCompletionAcknowledged}
             changeServiceContext={changingServiceSelection ? {
               category: changingServiceSelection.category,
@@ -7537,20 +7682,7 @@ export const App: React.FC<AppProps> = ({
               setCatalogServices(await loadClientCatalogServices())
               return true
             }}
-            onContinueSelectedServices={() => {
-              if (requiresCoordinatorSelection && !assignedCoordinator) {
-                setSelectionCompletionAcknowledged(false)
-                setToastMessage('Choose and book an event coordinator before proceeding.')
-                openPlanningHub('forward', 'eventOrganizers')
-                return
-              }
-              if (isModifyingSavedPlanServices) {
-                setScreen('instructionModule')
-                return
-              }
-              setMaxPlanningStep((current) => Math.max(current, 4))
-              setScreen('instructionModule')
-            }}
+            onContinueSelectedServices={() => finishServiceSelections('continue')}
             onAddCategory={async (category) => {
               const categoryId = categoryNameToId(category.name)
               const planningCategory = PLANNING_CATEGORY_PRIORITY.find(
@@ -7882,25 +8014,7 @@ export const App: React.FC<AppProps> = ({
               void markMerchantNotificationRead(notification).then(() => refreshLiveData())
             }}
             onSelectNotification={(notification: MerchantNotification) => {
-              if (notification.category === 'message') {
-                setMessageWorkspace(homeReturnScreen === 'providerHome' ? 'merchant' : 'client')
-                setScreen('messages')
-              }
-              else if (notification.category === 'payment') {
-                setScreen(
-                  homeReturnScreen === 'providerHome' ? 'providerPayouts' : 'eventLedger'
-                )
-              } else if (notification.category === 'review') {
-                setScreen(
-                  homeReturnScreen === 'providerHome' ? 'providerReviews' : 'bookings'
-                )
-              } else if (notification.category === 'booking') {
-                setScreen(
-                  homeReturnScreen === 'providerHome'
-                    ? 'providerBookingRequests'
-                    : 'bookings'
-                )
-              }
+              void openNotificationDestination(notification.resourceType, notification.resourceId)
             }}
           />
         )
@@ -7935,23 +8049,11 @@ export const App: React.FC<AppProps> = ({
       case 'confirmation':
         return (
           <ConfirmationScreen
-            receipt={{
-              currencySymbol: '₱',
-              eventDate: eventDisplayDate,
-              items: payableItems.map((item) => ({
-                detail: item.detail,
-                id: item.id,
-                name: item.name,
-                price:
-                  lastPayment?.paymentType === 'deposit'
-                    ? calculatePaymentBreakdown([item]).initialPayment
-                    : item.price,
-              })),
-              referenceNumber: `MV-${Date.now().toString().slice(-8)}`,
-              serviceFee: calculatePaymentBreakdown(payableItems).platformFee,
-            } satisfies ConfirmationReceipt}
-            onBackHome={() => setScreen('clientHome')}
-            onViewBookings={() => setScreen('bookings')}
+            receipt={verifiedReceipt}
+            error={receiptError}
+            loading={isLoadingReceipt}
+            onBack={() => { receiptRequestRef.current += 1; setScreen('bookingDetails') }}
+            onRetry={() => { if (selectedBooking?.eventId) void loadVerifiedReceipt(selectedBooking.eventId) }}
           />
         )
       case 'bookings':
@@ -8008,6 +8110,11 @@ export const App: React.FC<AppProps> = ({
             onLoadFoodTastingSlots={loadCateringFoodTastingSlots}
             onLoadFoodTastingRescheduleSlots={loadV15CateringFoodTastingRescheduleSlots}
             onStartPayment={() => void openBookingPayment()}
+            onViewReceipt={() => {
+              if (!selectedBooking?.eventId) return
+              setScreen('confirmation')
+              void loadVerifiedReceipt(selectedBooking.eventId)
+            }}
             onChooseFinalCateringMenu={(service) => void handleChooseFinalCateringMenu(service)}
             onConfirmFoodTastingAttendance={handleClientFoodTastingAttendance}
             onRespondToFoodTastingFinalMenu={handleClientFoodTastingFinalMenuResponse}
@@ -8020,7 +8127,7 @@ export const App: React.FC<AppProps> = ({
             onRespondToPhotoVideoEventDayRequest={handleRespondToPhotoVideoEventDayRequest}
             onRespondToPhotoVideoDeliverable={handleRespondToPhotoVideoDeliverable}
             onSubmitReview={
-              selectedBooking?.status === 'completed' && !selectedBooking.hasFeedback
+              isEventFeedbackDue(selectedBooking) && !submittedFeedbackEventIdsRef.current.has(selectedBooking?.eventId ?? selectedBooking?.id ?? '')
                 ? () => setScreen('eventFeedback')
                 : undefined
             }
@@ -8073,7 +8180,13 @@ export const App: React.FC<AppProps> = ({
                 return false
               }
 
-              setSelectedBooking((current) => current ? { ...current, hasFeedback: true } : current)
+              if (value.eventId) {
+                submittedFeedbackEventIdsRef.current.add(value.eventId)
+                setClientBookings((current) => current.map((booking) =>
+                  (booking.eventId ?? booking.id) === value.eventId ? { ...booking, hasFeedback: true, feedbackBlockedByExistingReview: true } : booking
+                ))
+              }
+              setSelectedBooking((current) => current && (current.eventId ?? current.id) === value.eventId ? { ...current, hasFeedback: true, feedbackBlockedByExistingReview: true } : current)
               if (result.message) setToastMessage(result.message)
               void refreshLiveData().catch(() => {
                 setToastMessage('Feedback saved. Live data will refresh shortly.')

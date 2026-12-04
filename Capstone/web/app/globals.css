@@ -1694,6 +1694,19 @@ body { background: var(--canvas); }
 .phase-five-category-card__footer { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; align-self: end; color: #8a7c80; font-size: 10px; }
 .phase-five-category-card__footer svg { width: 15px; height: 15px; color: var(--wine-700); }
 .category-performance-panel { overflow: hidden; border: 1px solid #e9dfde; border-radius: 14px; background: #fffdfb; box-shadow: 0 7px 22px rgba(67, 28, 38, .06); }
+.category-create-button { width: auto; min-width: 130px; margin: 0; }
+.category-performance-screen .overview-heading-actions { flex-wrap: wrap; }
+.category-create-form { display: grid; gap: 8px; padding: 18px; border: 1px solid #e9dfde; border-radius: 14px; background: #fffdfb; }
+.category-create-form h2 { margin: 0; color: #44373a; font-size: 17px; }
+.category-create-form p { margin: 5px 0 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+.category-create-form label { color: #50464a; font-size: 12px; font-weight: 700; }
+.category-create-form label span { color: var(--muted); font-weight: 500; }
+.category-create-form input, .category-create-form textarea { width: 100%; padding: 10px 11px; color: #3e3437; border: 1px solid #d9cdcf; border-radius: 9px; background: #fff; font: inherit; font-size: 14px; }
+.category-create-form input:focus-visible, .category-create-form textarea:focus-visible { outline: 2px solid var(--wine-600); outline-offset: 2px; }
+.category-create-form small { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.category-create-form .inline-error { margin: 0; }
+.category-create-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.category-create-actions .primary-button { width: auto; margin: 0; }
 .category-performance-panel__header { padding: 18px 19px 14px; border-bottom: 1px solid #eee8e7; }
 .category-performance-panel__count { flex: 0 0 auto; padding: 5px 8px; color: var(--wine-700); border-radius: 99px; background: #f8e9ec; font-size: 11px; font-weight: 800; white-space: nowrap; }
 .category-performance-loading { padding: 4px 17px 17px; }

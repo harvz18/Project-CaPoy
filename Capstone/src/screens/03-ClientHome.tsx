@@ -24,11 +24,14 @@ import { AnimatedQuickAccessButton } from '../components/AnimatedQuickAccessButt
 import { BrandIdentity } from '../components/BrandIdentity'
 import { CardInsetShadow, NeumorphicRaised } from '../components/CardInsetShadow'
 import { LuminousPillButton } from '../components/LuminousPillButton'
+import { DashboardAlerts, isActionableDashboardNotification } from '../components/DashboardAlerts'
+import type { MerchantNotification } from './22.5-Notification'
 import { formatServicePrice, type CatalogService } from '../lib/catalog'
 import type { ClientBookingProgress } from '../lib/client-booking-progress'
 import type { HomeServiceRecommendation } from '../lib/home-recommendations'
+import { providerCardSummary } from '../lib/provider-card-summary'
 import type { ClientEventDraftSummary } from '../lib/planning'
-import { colors } from '../theme/tokens'
+import { colors, workspace } from '../theme/tokens'
 import type { BookingItem } from './11-BookingScreen'
 
 export type ClientHomeAction = 'newEvent' | 'vendors' | 'tasks'
@@ -45,6 +48,8 @@ export interface ClientHomeScreenProps {
   favoritePendingServiceIds?: ReadonlySet<string>
   favoriteServiceIds?: ReadonlySet<string>
   hasUnreadBookingUpdates?: boolean
+  notifications?: MerchantNotification[]
+  unreviewedBookings?: BookingItem[]
   recommendations?: HomeServiceRecommendation[]
   coordinators?: CatalogService[]
   selectedServiceCount?: number
@@ -56,6 +61,9 @@ export interface ClientHomeScreenProps {
   onOpenSavedPlans?: () => void
   onOpenBookingProgress?: (booking: BookingItem) => void
   onOpenRefunds?: () => void
+  onOpenNotifications?: () => void
+  onSelectNotification?: (notification: MerchantNotification) => void
+  onReviewBooking?: (booking: BookingItem) => void
   onRefresh?: () => void | Promise<void>
   onSelectCoordinator?: (serviceId: string) => void
   onSelectFeaturedBusiness?: (providerId: string, serviceId: string) => void
@@ -256,6 +264,8 @@ export const ClientHomeScreen: React.FC<ClientHomeScreenProps> = ({
   favoritePendingServiceIds = new Set(),
   favoriteServiceIds = new Set(),
   hasUnreadBookingUpdates = false,
+  notifications = [],
+  unreviewedBookings = [],
   isRefreshing = false,
   recommendations = [],
   onOpenDraft,
@@ -263,6 +273,9 @@ export const ClientHomeScreen: React.FC<ClientHomeScreenProps> = ({
   onOpenSavedPlans,
   onOpenBookingProgress,
   onOpenRefunds,
+  onOpenNotifications,
+  onSelectNotification,
+  onReviewBooking,
   onRefresh,
   onSelectCoordinator,
   onSelectFeaturedBusiness,
@@ -655,6 +668,13 @@ export const ClientHomeScreen: React.FC<ClientHomeScreenProps> = ({
 
         <View pointerEvents="none" style={styles.quickAccessDivider} />
 
+        {notifications.some(isActionableDashboardNotification) || unreviewedBookings.length ? <View style={styles.referenceSection}>
+          <DashboardAlerts notifications={notifications} onOpen={(notification) => onSelectNotification?.(notification)} onOpenAll={() => onOpenNotifications?.()} />
+          {unreviewedBookings.slice(0, 2).map((booking) => <Pressable key={booking.id} accessibilityRole="button" accessibilityLabel={`Review ${booking.name}`} onPress={() => onReviewBooking?.(booking)} style={styles.reviewReminder}>
+            <MaterialIcons name="rate-review" size={20} color="#6B1E2E" /><View style={styles.reviewReminderCopy}><Text style={styles.reviewReminderTitle}>Share your event experience</Text><Text numberOfLines={1} style={styles.reviewReminderText}>{booking.name} · Leave feedback</Text></View><MaterialIcons name="chevron-right" size={20} color="#6B1E2E" />
+          </Pressable>)}
+        </View> : null}
+
         <View style={styles.referenceSection}>
           <View style={styles.referenceSectionHeader}>
             <View>
@@ -700,7 +720,7 @@ export const ClientHomeScreen: React.FC<ClientHomeScreenProps> = ({
               onPress={() => onOpenBookingProgress?.(progress.booking)}
               style={({ pressed }) => [styles.bookingProgressCard, pressed && styles.referencePressed]}
             >
-              <NeumorphicRaised surfaceColor="#F8F6F3" />
+              <NeumorphicRaised surfaceColor={workspace.surface} />
               {progress.hasUnreadUpdate ? <View style={styles.bookingProgressUnreadDot} /> : null}
               <View style={styles.bookingProgressHeading}>
                 <View style={styles.bookingProgressCopy}>
@@ -748,9 +768,9 @@ export const ClientHomeScreen: React.FC<ClientHomeScreenProps> = ({
 
         <View style={styles.referenceSection}>
           <View style={[styles.referenceSectionHeader, styles.referenceRecommendationHeader]}>
-            <View style={styles.referenceSectionTitleCopy}><Text style={[styles.referenceSectionTitle, styles.referenceRecommendedTitle]}>RECOMMENDED FOR YOU<Text style={styles.sectionDot}></Text></Text></View>
+            <View style={styles.referenceSectionTitleCopy}><Text style={[styles.referenceSectionTitle, styles.referenceRecommendedTitle]}>{deferredRecommendations.some((item) => item.service.budgetRecommendation?.isRecommended) ? 'RECOMMENDED FOR YOU' : 'DISCOVER SERVICES'}<Text style={styles.sectionDot}></Text></Text></View>
             <Pressable
-              accessibilityLabel="See all recommended services"
+              accessibilityLabel="Browse all services"
               accessibilityRole="button"
               onPress={onSeeAllVenues}
               style={({ pressed }) => [
@@ -812,8 +832,10 @@ export const ClientHomeScreen: React.FC<ClientHomeScreenProps> = ({
                 </View>
                 <Text numberOfLines={1} style={styles.referenceVenueTitle}>{recommendation.service.name}</Text>
                 <Text numberOfLines={1} style={styles.referenceVenueMeta}>{recommendation.service.categoryName} · {recommendation.service.providerName}</Text>
+                {providerCardSummary(recommendation.service).tags.length ? <Text numberOfLines={1} style={styles.homeProviderFacts}>{providerCardSummary(recommendation.service).tags.join(' · ')}</Text> : null}
+                {providerCardSummary(recommendation.service).packageText ? <Text numberOfLines={1} style={styles.homeProviderFacts}>Package: {providerCardSummary(recommendation.service).packageText}</Text> : null}
                 <Text numberOfLines={2} style={styles.homeRecommendationDescription}>{recommendation.service.description}</Text>
-                <Text style={styles.referenceVenueAction}>{recommendation.service.reviewCount > 0 ? `${recommendation.service.rating} ★ (${recommendation.service.reviewCount})` : 'New'}</Text>
+                <Text style={styles.referenceVenueAction}>{recommendation.service.reviewCount > 0 ? `${recommendation.service.rating} ★ (${recommendation.service.reviewCount})` : 'No reviews'}</Text>
                 <View style={styles.referenceVenueFooter} />
                 <Text style={styles.referenceVenuePrice}>{formatServicePrice(recommendation.service)}</Text>
               </Pressable>
@@ -1118,9 +1140,14 @@ const palette = {
 } as const
 
 const styles = StyleSheet.create({
+  homeProviderFacts: { color: '#62585A', fontSize: 11, lineHeight: 15, marginTop: 3, paddingHorizontal: 9 },
+  reviewReminder: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 9, padding: 12, borderWidth: 1, borderColor: '#D8C7CB', borderRadius: 14, backgroundColor: '#FFFFFF', marginTop: 8 },
+  reviewReminderCopy: { flex: 1, minWidth: 0 },
+  reviewReminderTitle: { color: '#201B1B', fontSize: 13, lineHeight: 18, fontWeight: '700' },
+  reviewReminderText: { color: '#59636B', fontSize: 12, lineHeight: 17 },
   referenceScreen: {
     flex: 1,
-    backgroundColor: '#F8F6F3',
+    backgroundColor: workspace.background,
   },
   referenceContent: {
     width: '100%',
@@ -1532,7 +1559,7 @@ const styles = StyleSheet.create({
   bookingDropdown: { flexDirection: 'row', alignItems: 'center', gap: 1 },
   bookingProgressScroller: { overflow: 'hidden', position: 'relative' },
   bookingProgressScrollView: { height: '100%' },
-  bookingProgressCard: { position: 'relative', overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF', borderRadius: 32, backgroundColor: '#F8F6F3', marginBottom: 12, padding: 12, shadowColor: '#8F939D', shadowOffset: { width: 4, height: 5 }, shadowOpacity: 0.28, shadowRadius: 10, elevation: 6 },
+  bookingProgressCard: { position: 'relative', overflow: 'hidden', borderWidth: 1, borderColor: '#FFFFFF', borderRadius: workspace.cardRadius, backgroundColor: workspace.surface, marginBottom: 10, padding: 12, shadowColor: '#8F939D', shadowOffset: { width: 4, height: 5 }, shadowOpacity: 0.2, shadowRadius: 8, elevation: 3 },
   bookingProgressScrollThumb: { position: 'absolute', top: 6, right: 5, width: 6, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.82)', backgroundColor: '#8A2944', shadowColor: '#5A1022', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.22, shadowRadius: 3, elevation: 3 },
   bookingProgressUnreadDot: { position: 'absolute', top: 8, left: 8, zIndex: 1, width: 9, height: 9, borderWidth: 1.5, borderColor: '#FFFFFF', borderRadius: 5, backgroundColor: '#C93643' },
   bookingProgressHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
@@ -1548,7 +1575,7 @@ const styles = StyleSheet.create({
   bookingProgressFill: { height: '100%', backgroundColor: '#8A2944' },
   bookingProgressLink: { color: '#8A2944', fontSize: 13, lineHeight: 18, fontWeight: '700', marginTop: 9 },
   emptyDraftState: {
-    backgroundColor: '#F8F6F3',
+    backgroundColor: workspace.surface,
     borderColor: 'rgba(255, 255, 255, 0.72)',
     borderRadius: 22,
     borderWidth: 1,
@@ -1686,7 +1713,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 0.3,
   },
-  referenceRecommendedTitle: { fontFamily: 'Inter_900Black', fontSize: 17, lineHeight: 22, fontWeight: '900', letterSpacing: 0.1 },
+  referenceRecommendedTitle: { ...workspace.sectionHeading, letterSpacing: 0.1 },
   sectionDot: {
     color: '#8A2944',
   },

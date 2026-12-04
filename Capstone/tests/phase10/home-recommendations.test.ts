@@ -1,77 +1,46 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-
-import { rankHomeRecommendations } from '../../src/lib/home-recommendations.ts'
-import type { CatalogService } from '../../src/lib/catalog.ts'
+import { compareProviderRecommendationOrder, rankHomeRecommendations } from '../../src/lib/home-recommendations.ts'
+import type { CatalogService, BudgetRecommendation } from '../../src/lib/catalog.ts'
 
 const service = (overrides: Partial<CatalogService>): CatalogService => ({
-  categoryId: 'catering',
-  categoryName: 'Catering',
-  commissionRate: 0.05,
-  description: '',
-  detail: 'Catering',
-  id: overrides.id ?? 'service',
-  imageLabel: 'Service image',
-  imageUrl: '',
-  minPrice: 1_000,
-  name: overrides.name ?? 'Service',
-  providerMinPrice: 950,
-  providerName: 'Provider',
-  rating: 'New',
-  reviewCount: 0,
-  tags: [],
-  ...overrides,
+  categoryId: 'catering', categoryName: 'Catering', commissionRate: 0.05, description: '', detail: 'Catering',
+  id: overrides.id ?? 'service', imageLabel: 'Service', imageUrl: '', minPrice: 1000, name: 'Service',
+  providerMinPrice: 950, providerName: 'Provider', rating: 'New', reviewCount: 0, tags: [], ...overrides,
+})
+const recommendation = (order: number, recommended = true): BudgetRecommendation => ({
+  order, availabilityStatus: 'available', categoryBudget: 10000, categoryKey: 'catering', guestRequirementMet: true,
+  isRecommended: recommended, isWithinBudget: recommended, pricingBasis: '', reason: '',
 })
 
-test('established positive reviews outrank a one-review five-star service when popularity is equal', () => {
+test('event recommendations follow the server order even when ratings disagree', () => {
   const ranked = rankHomeRecommendations([
-    service({ id: 'single', name: 'Single review', rating: '5.0', reviewCount: 1 }),
-    service({ id: 'established', name: 'Established', rating: '4.6', reviewCount: 18 }),
+    service({ id: 'later', budgetRecommendation: recommendation(3), rating: '5.0', reviewCount: 20 }),
+    service({ id: 'first', budgetRecommendation: recommendation(0), rating: '3.0', reviewCount: 1 }),
+    service({ id: 'unknown', decisionOrder: 0 }),
   ])
-
-  assert.deepEqual(ranked.map((item) => item.service.id), ['established', 'single'])
+  assert.deepEqual(ranked.map((item) => item.service.id), ['first', 'later', 'unknown'])
+  assert.equal(ranked[0].indicator, 'Fits your event budget')
 })
 
-test('valid booking history is the primary recommendation signal and mock/coordinator records are excluded', () => {
+test('public decision order is retained when event recommendations are absent', () => {
   const ranked = rankHomeRecommendations([
-    service({ id: 'popular', bookingCount: 12, rating: '4.2', reviewCount: 4 }),
-    service({ id: 'rated', bookingCount: 1, rating: '4.9', reviewCount: 30 }),
-    service({ id: 'mock', bookingCount: 100, isMock: true }),
-    service({ id: 'coordinator', bookingCount: 100, kind: 'coordinator' }),
+    service({ id: 'later', decisionOrder: 7, bookingCount: 200 }),
+    service({ id: 'first', decisionOrder: 1, isMostBooked: true }),
+    service({ id: 'mock', isMock: true }),
+    service({ id: 'coordinator', kind: 'coordinator' }),
   ])
-
-  assert.deepEqual(ranked.map((item) => item.service.id), ['popular', 'rated'])
-  assert.equal(ranked[0]?.indicator, 'Popular choice')
+  assert.deepEqual(ranked.map((item) => item.service.id), ['first', 'later'])
+  assert.equal(ranked[0].indicator, 'Most booked in category')
+  assert.equal(ranked[1].indicator, 'Available service')
 })
 
-test('eligible live services remain visible when booking and review data is insufficient', () => {
+test('missing ranks keep source order and unavailable event matches are excluded', () => {
   const ranked = rankHomeRecommendations([
-    service({ id: 'new-a', name: 'A new service' }),
-    service({ id: 'new-b', name: 'B new service' }),
+    service({ id: 'a', rating: '3.0' }),
+    service({ id: 'b', rating: '5.0' }),
+    service({ id: 'unavailable', budgetRecommendation: { ...recommendation(0), availabilityStatus: 'unavailable' } }),
   ])
-
-  assert.equal(ranked.length, 2)
-  assert.ok(ranked.every((item) => item.indicator === 'New service'))
-})
-
-test('processed review sentiment is a bounded tie-breaker for otherwise equal services', () => {
-  const ranked = rankHomeRecommendations([
-    service({
-      id: 'negative',
-      name: 'Negative feedback',
-      rating: '4.5',
-      reviewCount: 8,
-      negativeSentimentCount: 5,
-    }),
-    service({
-      id: 'positive',
-      name: 'Positive feedback',
-      rating: '4.5',
-      reviewCount: 8,
-      positiveSentimentCount: 5,
-    }),
-  ])
-
-  assert.deepEqual(ranked.map((item) => item.service.id), ['positive', 'negative'])
-  assert.equal(ranked[0]?.indicator, 'Positive feedback')
+  assert.deepEqual(ranked.map((item) => item.service.id), ['a', 'b'])
+  assert.equal(compareProviderRecommendationOrder({}, {}), 0)
 })

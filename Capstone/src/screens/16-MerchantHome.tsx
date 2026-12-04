@@ -2,7 +2,6 @@ import { Text } from '../components/AppText'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import React from 'react'
 import {
-  ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,6 +10,10 @@ import {
 } from 'react-native'
 import { MerchantBottomNavigation } from '../components/MerchantBottomNavigation'
 import { BrandIdentity } from '../components/BrandIdentity'
+import { ProviderTaskList } from '../components/ProviderTaskList'
+import { DashboardAlerts } from '../components/DashboardAlerts'
+import { spacing, workspace } from '../theme/tokens'
+import type { MerchantNotification } from './22.5-Notification'
 
 export type MerchantHomeQuickAction = 'newQuote' | 'calendar' | 'clients' | 'invoices'
 export type MerchantHomeTab = 'home' | 'services' | 'bookings' | 'messages' | 'profile'
@@ -22,31 +25,30 @@ export interface MerchantHomeStats {
 }
 
 export interface MerchantScheduleItem {
+  date?: string
   id: string
+  kind?: 'action' | 'event'
   location: string
   time: string
   title: string
   urgent?: boolean
 }
 
-export interface MerchantHomeEarningsOverview {
-  currency: string
-  periodEarnings: number
-  trend: Array<{ amount: number; label: string }>
-}
-
 interface MerchantHomeScreenProps {
   businessName?: string
-  earnings?: MerchantHomeEarningsOverview
   hasUnreadNotifications?: boolean
-  isEarningsLoading?: boolean
   showBottomNavigation?: boolean
   scheduleItems?: MerchantScheduleItem[]
+  taskEvents?: Array<{ id: string; name: string; date: string }>
+  notifications?: MerchantNotification[]
+  focusTaskId?: string
   stats?: MerchantHomeStats
   onOpenNotifications?: () => void
-  onOpenEarnings?: () => void
   onSelectQuickAction?: (action: MerchantHomeQuickAction) => void
   onSelectScheduleItem?: (item: MerchantScheduleItem) => void
+  onOpenTaskEvent?: (eventId: string) => void
+  onClearTaskFocus?: () => void
+  onSelectNotification?: (notification: MerchantNotification) => void
   onSelectTab?: (tab: MerchantHomeTab) => void
   onViewAllSchedule?: () => void
 }
@@ -100,6 +102,13 @@ const defaultScheduleItems: MerchantScheduleItem[] = [
   },
 ]
 
+type PrioritizedScheduleItem = MerchantScheduleItem & {
+  dateLabel: string
+  priority: number
+  startsAt: number
+  statusLabel: string
+}
+
 const quickActions = [
   { id: 'newQuote' as const, label: 'New Quote', icon: 'plus' as const },
   { id: 'calendar' as const, label: 'Manage Calendar', icon: 'calendar' as const },
@@ -118,33 +127,124 @@ const getBusinessName = (name: string) => {
   return trimmedName.length > 0 ? trimmedName : 'Floral Arts'
 }
 
-const formatCurrency = (amount: number, currency: string) =>
-  new Intl.NumberFormat('en-PH', {
-    currency,
-    maximumFractionDigits: 0,
-    style: 'currency',
-  }).format(amount)
+const parseScheduleTime = (value?: string) => {
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?/i.exec(value ?? '')
+  if (!match) return undefined
+
+  let hour = Number(match[1])
+  const period = match[3]?.toUpperCase()
+  if (period === 'AM' && hour === 12) hour = 0
+  if (period === 'PM' && hour < 12) hour += 12
+  if (hour > 23) return undefined
+
+  return { hour, minute: Number(match[2]) }
+}
+
+const parseScheduleDate = (dateValue?: string, timeValue?: string) => {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateValue ?? '')
+  if (!dateMatch) return undefined
+
+  const date = new Date(
+    Number(dateMatch[1]),
+    Number(dateMatch[2]) - 1,
+    Number(dateMatch[3]),
+  )
+  const time = parseScheduleTime(timeValue)
+  if (time) date.setHours(time.hour, time.minute, 0, 0)
+  return Number.isNaN(date.getTime()) ? undefined : date
+}
+
+const startOfDay = (value: Date) => {
+  const day = new Date(value)
+  day.setHours(0, 0, 0, 0)
+  return day
+}
+
+const formatScheduleTime = (value: string) => {
+  const time = parseScheduleTime(value)
+  if (!time) return value || 'Time to be confirmed'
+
+  const date = new Date(2000, 0, 1, time.hour, time.minute)
+  return new Intl.DateTimeFormat('en-PH', {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+}
+
+const prioritizeScheduleItems = (
+  items: MerchantScheduleItem[],
+  now = new Date(),
+): PrioritizedScheduleItem[] => {
+  const today = startOfDay(now)
+
+  return items
+    .map((item) => {
+      const startsOn = parseScheduleDate(item.date, item.time)
+      const scheduleDay = startsOn ? startOfDay(startsOn) : undefined
+      const dayOffset = scheduleDay
+        ? Math.round((scheduleDay.getTime() - today.getTime()) / 86_400_000)
+        : undefined
+      const isPast = dayOffset != null && dayOffset < 0
+      const isToday = dayOffset === 0
+      const needsAction = item.kind === 'action' || isPast
+
+      const dateLabel = isPast
+        ? 'Past due'
+        : isToday
+          ? 'Today'
+          : dayOffset === 1
+            ? 'Tomorrow'
+            : startsOn
+              ? new Intl.DateTimeFormat('en-PH', {
+                  day: 'numeric',
+                  month: 'short',
+                  weekday: 'short',
+                }).format(startsOn)
+              : 'Date pending'
+
+      return {
+        ...item,
+        dateLabel,
+        priority: isPast ? 0 : item.kind === 'action' || item.urgent ? 1 : isToday ? 2 : 3,
+        startsAt: startsOn?.getTime() ?? Number.MAX_SAFE_INTEGER,
+        statusLabel: needsAction
+          ? isPast ? 'Overdue action' : 'Action needed'
+          : isToday ? 'Today' : 'Upcoming',
+        time: formatScheduleTime(item.time),
+      }
+    })
+    .sort((left, right) =>
+      left.priority - right.priority
+      || left.startsAt - right.startsAt
+      || left.title.localeCompare(right.title)
+    )
+}
 
 export const MerchantHomeScreen: React.FC<MerchantHomeScreenProps> = ({
   businessName = 'Floral Arts',
-  earnings,
   hasUnreadNotifications = true,
-  isEarningsLoading = false,
   showBottomNavigation = true,
   scheduleItems = defaultScheduleItems,
+  taskEvents = [],
+  notifications = [],
+  focusTaskId,
   stats = defaultStats,
   onOpenNotifications,
-  onOpenEarnings,
   onSelectQuickAction,
   onSelectScheduleItem,
+  onOpenTaskEvent,
+  onClearTaskFocus,
+  onSelectNotification,
   onSelectTab,
   onViewAllSchedule,
 }) => {
   const { width } = useWindowDimensions()
   const isWide = width >= 768
   const displayName = getBusinessName(businessName)
-  const earningsTrend = earnings?.trend ?? []
-  const maximumEarnings = Math.max(...earningsTrend.map((point) => point.amount), 1)
+  const prioritizedScheduleItems = React.useMemo(
+    () => prioritizeScheduleItems(scheduleItems).slice(0, 5),
+    [scheduleItems],
+  )
   const statItems = [
     { label: 'New Requests', value: stats.newRequests, urgent: false },
     { label: 'Active Events', value: stats.activeEvents, urgent: false },
@@ -185,6 +285,68 @@ export const MerchantHomeScreen: React.FC<MerchantHomeScreenProps> = ({
           <Text style={styles.greetingSubtitle}>Here is your snapshot for today.</Text>
         </View>
 
+        {focusTaskId ? <ProviderTaskList events={taskEvents} focusTaskId={focusTaskId} onClearFocus={onClearTaskFocus} onOpenEvent={(eventId) => onOpenTaskEvent?.(eventId)} /> : null}
+
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={styles.sectionHeadingCopy}>
+              <Text style={styles.sectionTitle}>Schedule &amp; actions</Text>
+              <Text style={styles.sectionSubtitle}>Urgent first, then the soonest event</Text>
+            </View>
+            <Pressable
+              accessibilityLabel="View all scheduled events and booking requests"
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={onViewAllSchedule}
+              style={({ pressed }) => pressed && styles.textButtonPressed}
+            >
+              <Text style={styles.viewAll}>View all</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.scheduleList}>
+            {prioritizedScheduleItems.length > 0 ? (
+              prioritizedScheduleItems.map((item, index) => (
+                <Pressable
+                  key={item.id}
+                  accessibilityLabel={`${item.statusLabel}, ${item.title}, ${item.dateLabel}, ${item.time}, ${item.location}`}
+                  accessibilityRole="button"
+                  onPress={() => onSelectScheduleItem?.(item)}
+                  style={({ pressed }) => [
+                    styles.scheduleItem,
+                    index === prioritizedScheduleItems.length - 1 && styles.scheduleItemLast,
+                    pressed && styles.scheduleItemPressed,
+                  ]}
+                >
+                  <View style={[styles.scheduleIndicator, item.priority <= 1 && styles.scheduleIndicatorUrgent]} />
+                  <View style={styles.scheduleCopy}>
+                    <View style={styles.scheduleTitleRow}>
+                      <Text numberOfLines={1} style={styles.scheduleTitle}>{item.title}</Text>
+                      <Text style={[styles.scheduleStatus, item.priority <= 1 && styles.scheduleStatusUrgent]}>
+                        {item.statusLabel}
+                      </Text>
+                    </View>
+                    <View style={styles.scheduleMetaRow}>
+                      <Text numberOfLines={1} style={styles.scheduleDate}>{item.dateLabel}</Text>
+                      <Text numberOfLines={1} style={styles.scheduleMeta}>{item.time}</Text>
+                      <Text numberOfLines={1} style={[styles.scheduleMeta, styles.scheduleLocation]}>{item.location}</Text>
+                    </View>
+                  </View>
+                  <MaterialIcons color={palette.outline} name="chevron-right" size={20} />
+                </Pressable>
+              ))
+            ) : (
+              <View style={styles.emptySchedule}>
+                <Text style={styles.emptyScheduleTitle}>Your day is clear.</Text>
+                <Text style={styles.emptyScheduleCopy}>No upcoming events or actions need your attention.</Text>
+              </View>
+            )}
+          </View>
+        </View>
+
+        <DashboardAlerts notifications={notifications} onOpen={(notification) => onSelectNotification?.(notification)} onOpenAll={() => onOpenNotifications?.()} />
+        {!focusTaskId ? <ProviderTaskList events={taskEvents} onOpenEvent={(eventId) => onOpenTaskEvent?.(eventId)} /> : null}
+
         <View style={styles.statsGrid}>
           {statItems.map((stat) => (
             <View key={stat.label} style={styles.statCard}>
@@ -196,111 +358,6 @@ export const MerchantHomeScreen: React.FC<MerchantHomeScreenProps> = ({
               </Text>
             </View>
           ))}
-        </View>
-
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Earnings Overview</Text>
-            <Pressable
-              accessibilityLabel="View detailed earnings"
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={onOpenEarnings}
-              style={({ pressed }) => pressed && styles.textButtonPressed}
-            >
-              <Text style={styles.viewAll}>View details</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.earningsCard}>
-            <View style={styles.earningsSummary}>
-              <View>
-                <Text style={styles.earningsLabel}>EARNINGS · LAST 30 DAYS</Text>
-                <Text style={styles.earningsValue}>
-                  {formatCurrency(earnings?.periodEarnings ?? 0, earnings?.currency ?? 'PHP')}
-                </Text>
-              </View>
-              <View style={styles.earningsIconWrap}>
-                <MaterialIcons color={palette.primaryContainer} name="account-balance-wallet" size={21} />
-              </View>
-            </View>
-
-            {isEarningsLoading && !earnings ? (
-              <View style={styles.earningsLoading}>
-                <ActivityIndicator color={palette.primaryContainer} size="small" />
-                <Text style={styles.earningsEmptyText}>Loading recorded earnings…</Text>
-              </View>
-            ) : earningsTrend.length ? (
-              <View style={styles.earningsChart}>
-                {earningsTrend.map((point, index) => {
-                  const height = Math.max((point.amount / maximumEarnings) * 100, 8)
-                  return (
-                    <View key={`${point.label}-${index}`} style={styles.earningsColumn}>
-                      <View style={styles.earningsTrack}>
-                        <View style={[styles.earningsBar, { height: `${height}%` }]} />
-                      </View>
-                      <Text numberOfLines={1} style={styles.earningsChartLabel}>
-                        {point.label}
-                      </Text>
-                    </View>
-                  )
-                })}
-              </View>
-            ) : (
-              <Text style={styles.earningsEmptyText}>
-                Completed booking earnings will appear here.
-              </Text>
-            )}
-          </View>
-        </View>
-
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Today's Schedule</Text>
-            <Pressable
-              accessibilityLabel="View all scheduled events"
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={onViewAllSchedule}
-              style={({ pressed }) => pressed && styles.textButtonPressed}
-            >
-              <Text style={styles.viewAll}>View all</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.scheduleList}>
-            {scheduleItems.length > 0 ? (
-              scheduleItems.map((item) => (
-                <Pressable
-                  key={item.id}
-                  accessibilityLabel={`${item.title}, ${item.time}, ${item.location}`}
-                  accessibilityRole="button"
-                  onPress={() => onSelectScheduleItem?.(item)}
-                  style={({ pressed }) => [
-                    styles.scheduleItem,
-                    pressed && styles.scheduleItemPressed,
-                  ]}
-                >
-                  <View style={styles.scheduleCopy}>
-                    <Text numberOfLines={2} style={styles.scheduleTitle}>
-                      {item.title}
-                    </Text>
-                    <View style={styles.scheduleMetaRow}>
-                      <Text numberOfLines={1} style={styles.scheduleMeta}>{item.time}</Text>
-                      <Text numberOfLines={1} style={[styles.scheduleMeta, styles.scheduleLocation]}>{item.location}</Text>
-                      {item.urgent ? <Text style={styles.scheduleStatus}>Priority</Text> : null}
-                    </View>
-                  </View>
-                  <MaterialIcons color={palette.outline} name="chevron-right" size={24} />
-                </Pressable>
-              ))
-            ) : (
-              <View style={styles.emptySchedule}>
-                <Text style={styles.emptyScheduleTitle}>Your day is clear.</Text>
-                <Text style={styles.emptyScheduleCopy}>No events are scheduled for today.</Text>
-              </View>
-            )}
-          </View>
         </View>
 
         <View style={styles.section}>
@@ -327,6 +384,7 @@ export const MerchantHomeScreen: React.FC<MerchantHomeScreenProps> = ({
             ))}
           </View>
         </View>
+
       </ScrollView>
 
       {showBottomNavigation && !isWide ? (
@@ -337,7 +395,7 @@ export const MerchantHomeScreen: React.FC<MerchantHomeScreenProps> = ({
 }
 
 const palette = {
-  background: '#E9EDF0',
+  background: workspace.background,
   surface: '#E9EDF0',
   surfaceContainerLow: '#E4E9ED',
   surfaceContainerHigh: '#DDE3E7',
@@ -416,7 +474,7 @@ const styles = StyleSheet.create({
     paddingBottom: 48,
   },
   greetingSection: {
-    marginBottom: 20,
+    marginBottom: spacing.lg,
   },
   greeting: {
     color: palette.text,
@@ -437,7 +495,7 @@ const styles = StyleSheet.create({
   },
   statCard: {
     minWidth: 0,
-    minHeight: 82,
+    minHeight: 72,
     flex: 1,
     justifyContent: 'space-between',
     borderWidth: 1,
@@ -465,94 +523,7 @@ const styles = StyleSheet.create({
     color: palette.primaryContainer,
   },
   section: {
-    marginBottom: 24,
-  },
-  earningsCard: {
-    minHeight: 164,
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 18,
-    backgroundColor: palette.surface,
-    padding: 16,
-    boxShadow: '7px 7px 15px rgba(160, 171, 180, 0.48), -7px -7px 15px rgba(255, 255, 255, 0.94)',
-  },
-  earningsSummary: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  earningsLabel: {
-    color: palette.secondary,
-    fontSize: 11,
-    lineHeight: 16,
-    fontWeight: '700',
-    letterSpacing: 0.55,
-  },
-  earningsValue: {
-    color: palette.primary,
-    fontSize: 24,
-    lineHeight: 32,
-    fontWeight: '700',
-    marginTop: 2,
-  },
-  earningsIconWrap: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.surface,
-    boxShadow: '3px 3px 7px rgba(160, 171, 180, 0.48), -3px -3px 7px rgba(255, 255, 255, 0.94)',
-  },
-  earningsChart: {
-    height: 78,
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 7,
-    marginTop: 12,
-  },
-  earningsColumn: {
-    minWidth: 0,
-    flex: 1,
-    alignItems: 'center',
-    gap: 5,
-  },
-  earningsTrack: {
-    width: '100%',
-    height: 54,
-    justifyContent: 'flex-end',
-    overflow: 'hidden',
-    borderRadius: 5,
-    backgroundColor: palette.surface,
-    boxShadow: 'inset 2px 2px 4px rgba(160, 171, 180, 0.48), inset -2px -2px 4px rgba(255, 255, 255, 0.92)',
-  },
-  earningsBar: {
-    width: '100%',
-    minHeight: 4,
-    borderRadius: 5,
-    backgroundColor: palette.primaryContainer,
-  },
-  earningsChartLabel: {
-    width: '100%',
-    color: palette.secondary,
-    fontSize: 10,
-    lineHeight: 14,
-    textAlign: 'center',
-  },
-  earningsEmptyText: {
-    color: palette.secondary,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 20,
-  },
-  earningsLoading: {
-    minHeight: 64,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    marginBottom: spacing.xl,
   },
   sectionHeader: {
     minHeight: 34,
@@ -563,12 +534,19 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     marginBottom: 12,
   },
-  sectionTitle: {
+  sectionHeadingCopy: {
+    minWidth: 0,
     flex: 1,
+  },
+  sectionSubtitle: {
+    color: palette.secondary,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 2,
+  },
+  sectionTitle: {
     color: palette.text,
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: '600',
+    ...workspace.sectionHeading,
   },
   viewAll: {
     color: palette.primaryContainer,
@@ -576,42 +554,71 @@ const styles = StyleSheet.create({
     lineHeight: 16,
   },
   scheduleList: {
-    gap: 10,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: workspace.border,
+    borderRadius: workspace.cardRadius,
+    backgroundColor: workspace.surface,
   },
   scheduleItem: {
-    minHeight: 72,
+    minHeight: 58,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 16,
-    backgroundColor: palette.surface,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    boxShadow: '5px 5px 11px rgba(160, 171, 180, 0.44), -5px -5px 11px rgba(255, 255, 255, 0.92)',
+    gap: 9,
+    borderBottomWidth: 1,
+    borderBottomColor: palette.surfaceContainerHighest,
+    backgroundColor: workspace.surface,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
   },
   scheduleItemPressed: {
-    boxShadow: 'inset 3px 3px 7px rgba(160, 171, 180, 0.50), inset -3px -3px 7px rgba(255, 255, 255, 0.92)',
+    backgroundColor: palette.surfaceContainerLow,
+  },
+  scheduleItemLast: {
+    borderBottomWidth: 0,
+  },
+  scheduleIndicator: {
+    width: 3,
+    height: 32,
+    borderRadius: 2,
+    backgroundColor: palette.outline,
+  },
+  scheduleIndicatorUrgent: {
+    backgroundColor: palette.primaryContainer,
   },
   scheduleCopy: {
     minWidth: 0,
     flex: 1,
   },
   scheduleTitle: {
+    minWidth: 0,
+    flex: 1,
     color: palette.text,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 19,
     fontWeight: '600',
+  },
+  scheduleTitleRow: {
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  scheduleDate: {
+    color: palette.text,
+    fontSize: 11,
+    lineHeight: 15,
+    fontWeight: '700',
   },
   scheduleMeta: {
     color: palette.secondary,
     fontSize: 12,
     lineHeight: 16,
   },
-  scheduleMetaRow: { minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 5 },
+  scheduleMetaRow: { minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
   scheduleLocation: { minWidth: 0, flexShrink: 1 },
-  scheduleStatus: { color: palette.primaryContainer, fontSize: 11, lineHeight: 15, fontWeight: '800' },
+  scheduleStatus: { color: palette.secondary, fontSize: 10, lineHeight: 14, fontWeight: '700' },
+  scheduleStatusUrgent: { color: palette.primaryContainer },
   emptySchedule: {
     alignItems: 'center',
     borderWidth: 1,

@@ -1862,7 +1862,7 @@ export const fetchClientBookings = async (): Promise<BookingItem[]> => {
   const { data, error } = await client
     .from('bookings')
     .select(
-      'id, event_id, provider_id, service_id, amount, provider_amount, status, requested_date, requested_time, client_notes, food_tasting_preference, catering_option_snapshot, final_menu_snapshot, venue_option_snapshot, venue_options_snapshot, venue_booking_snapshot, photo_video_selection_snapshot, photo_video_pre_event_plan, photo_video_event_day_log, photo_video_deliverable_tracking, created_at, updated_at, events(id, coordinator_id, pending_coordinator_id, coordinator_assignment_status, coordinator_fee_amount, wants_coordinator, name, event_type, is_church_wedding, event_date, event_time, guest_count, venue, location, venue_latitude, venue_longitude, status), services(name, cover_image_url, category_details, service_categories(name)), provider_profiles(business_name), payments(status, amount, service_subtotal, provider_initial_allocation, paid_at, created_at, metadata)'
+      'id, event_id, provider_id, service_id, package_id, amount, provider_amount, status, requested_date, requested_time, client_notes, food_tasting_preference, catering_option_snapshot, final_menu_snapshot, venue_option_snapshot, venue_options_snapshot, venue_booking_snapshot, photo_video_selection_snapshot, photo_video_pre_event_plan, photo_video_event_day_log, photo_video_deliverable_tracking, created_at, updated_at, events(id, coordinator_id, pending_coordinator_id, coordinator_assignment_status, coordinator_fee_amount, wants_coordinator, name, event_type, is_church_wedding, event_date, event_time, guest_count, venue, location, venue_latitude, venue_longitude, status), services(name, cover_image_url, category_details, service_categories(name)), service_packages(name, description, inclusions), provider_profiles(business_name), payments(status, amount, service_subtotal, provider_initial_allocation, paid_at, created_at, metadata)'
     )
     .eq('client_id', userId)
     .neq('status', 'payment_required')
@@ -1980,6 +1980,7 @@ export const fetchClientBookings = async (): Promise<BookingItem[]> => {
     const record = row as Record<string, unknown>
     const event = nested(record.events) as Record<string, unknown> | undefined
     const service = nested(record.services) as Record<string, unknown> | undefined
+    const servicePackage = nested(record.service_packages) as Record<string, unknown> | undefined
     const provider = nested(record.provider_profiles) as Record<string, unknown> | undefined
     const category = nested(service?.service_categories) as Record<string, unknown> | undefined
     const payments = Array.isArray(record.payments)
@@ -2076,6 +2077,11 @@ export const fetchClientBookings = async (): Promise<BookingItem[]> => {
         ? textFrom(latestPayment?.paid_at) || undefined
         : undefined,
       paymentStatus: paymentStatusLabel,
+      packageDescription: textFrom(servicePackage?.description) || undefined,
+      packageInclusions: Array.isArray(servicePackage?.inclusions)
+        ? servicePackage.inclusions.filter((item): item is string => typeof item === 'string')
+        : undefined,
+      packageName: textFrom(servicePackage?.name) || undefined,
       photoVideoPreEventPlan: record.photo_video_selection_snapshot && typeof record.photo_video_selection_snapshot === 'object'
         && Object.keys(record.photo_video_selection_snapshot as Record<string, unknown>).length > 0
         ? photoVideoPreEventPlanFrom(record.photo_video_pre_event_plan)
@@ -2094,6 +2100,8 @@ export const fetchClientBookings = async (): Promise<BookingItem[]> => {
         && !replacedByBookingId,
       replacedByBookingId,
       remainingServiceBalance,
+      requestedDate: toIsoDate(record.requested_date ?? event?.event_date),
+      requestedTime: textFrom(record.requested_time, textFrom(event?.event_time)) || undefined,
       serviceId: textFrom(record.service_id),
       serviceAmount,
       serviceName,
@@ -2162,15 +2170,21 @@ export const fetchClientBookings = async (): Promise<BookingItem[]> => {
   return Array.from(grouped.values()).map((booking) => {
     const services = booking.services ?? []
     const statuses = services.map((service) => service.status)
+    const completedServices = services.filter((service) => service.rawStatus === 'completed')
+    const coordinatorReviewed = reviewedCoordinatorEventIds.has(booking.eventId ?? booking.id)
 
     return {
       ...booking,
-      hasFeedback:
-        services.length > 0 &&
-        services.every((service) => reviewedBookingIds.has(service.bookingId)) &&
-        (!booking.coordinatorUserId || reviewedCoordinatorEventIds.has(booking.eventId ?? booking.id)),
+      hasFeedback: completedServices.length > 0
+        && completedServices.every((service) => reviewedBookingIds.has(service.bookingId))
+        && (!booking.coordinatorUserId || coordinatorReviewed),
+      // The feedback RPC refuses any second submission, even if a legacy
+      // review set is incomplete or belongs to a cancelled booking.
+      feedbackBlockedByExistingReview: services.some((service) => reviewedBookingIds.has(service.bookingId)) || coordinatorReviewed,
+      feedbackStatusKnown: reviewRows != null && (!booking.coordinatorUserId || coordinatorReviewRows != null),
       status:
-        statuses.length > 0 && statuses.every((status) => status === 'completed')
+        (booking.rawStatus === 'completed' && statuses.some((status) => status === 'completed'))
+          || (statuses.length > 0 && statuses.every((status) => status === 'completed'))
           ? 'completed'
           : statuses.length > 0 &&
               statuses.every((status) => status === 'cancelled' || status === 'declined')
@@ -2243,7 +2257,11 @@ export const fetchMerchantBookingRequests = async (): Promise<MerchantBookingReq
     const service = nested(record.services) as Record<string, unknown> | undefined
     const serviceCategory = nested(service?.service_categories) as Record<string, unknown> | undefined
     const servicePackage = nested(record.service_packages) as Record<string, unknown> | undefined
-    const payment = nested(record.payments) as Record<string, unknown> | undefined
+    const paymentRows = (Array.isArray(record.payments) ? record.payments : record.payments ? [record.payments] : [])
+      .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+    const verifiedPayment = paymentRows.find((entry) => ['paid', 'verified'].includes(textFrom(entry.status)))
+    const payment = verifiedPayment ?? paymentRows[0]
+    const initialPaymentVerified = Boolean(verifiedPayment)
     const paymentMetadata = payment?.metadata && typeof payment.metadata === 'object'
       ? payment.metadata as Record<string, unknown>
       : {}
@@ -2256,7 +2274,7 @@ export const fetchMerchantBookingRequests = async (): Promise<MerchantBookingReq
       payment?.service_subtotal,
       numberFrom(record.provider_amount, numberFrom(record.amount))
     )
-    const initialProviderShare = numberFrom(payment?.provider_initial_allocation)
+    const initialProviderShare = numberFrom(verifiedPayment?.provider_initial_allocation)
     const externalPayment = externalPaymentSummaries.get(textFrom(record.id))
     const confirmedExternalPaymentAmount = externalPayment?.confirmedExternalPaymentAmount ?? 0
     const remainingServiceBalance = Math.max(
@@ -2398,7 +2416,7 @@ export const fetchMerchantBookingRequests = async (): Promise<MerchantBookingReq
       clientEmail: textFrom(profile?.email),
       clientNotes: textFrom(record.client_notes),
       dietaryNotes: textFrom(bookingDetails?.dietary_notes) || undefined,
-      downpaymentAmount: numberFrom(payment?.amount),
+      downpaymentAmount: numberFrom(verifiedPayment?.amount),
       clientName: textFrom(profile?.full_name, textFrom(profile?.email, 'Client')),
       currency: 'PHP' as const,
       eventDate: toIsoDate(record.requested_date ?? event?.event_date),
@@ -2416,8 +2434,8 @@ export const fetchMerchantBookingRequests = async (): Promise<MerchantBookingReq
       confirmedExternalPaymentAmount,
       paymentStatus: foodTastingWorkflow
         ? 'Final menu and price must be confirmed before payment.'
-        : !payment
-        ? 'No client payment yet — accept this request to help unlock payment.'
+        : !initialPaymentVerified
+        ? 'No verified client payment is recorded for this service yet.'
         : remainingServiceBalance <= 0
           ? 'Fully paid / ready to complete'
           : confirmedExternalPaymentAmount > 0
@@ -2425,8 +2443,9 @@ export const fetchMerchantBookingRequests = async (): Promise<MerchantBookingReq
             : metadataText(paymentMetadata, 'paymentType', 'full') === 'deposit'
               ? 'Awaiting remaining payment'
               : 'Full payment confirmed',
-      platformFeePaid: numberFrom(payment?.platform_fee_amount),
+      platformFeePaid: numberFrom(verifiedPayment?.platform_fee_amount),
       initialProviderShare,
+      initialPaymentVerified,
       remainingServiceBalance,
       mealType: (['plated', 'buffet', 'packed'].includes(textFrom(bookingDetails?.meal_type))
         ? textFrom(bookingDetails?.meal_type)
@@ -2481,6 +2500,7 @@ export const fetchMerchantBookingRequests = async (): Promise<MerchantBookingReq
       paymentStatus: request.paymentStatus,
       platformFeePaid: request.platformFeePaid,
       initialProviderShare: request.initialProviderShare,
+      initialPaymentVerified: request.initialPaymentVerified,
       remainingServiceBalance: request.remainingServiceBalance,
       mealType: request.mealType,
       outsideFood: request.outsideFood,

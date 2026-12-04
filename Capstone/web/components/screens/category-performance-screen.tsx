@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import {
@@ -14,15 +14,17 @@ import {
   mdiMicrophoneOutline,
   mdiMusicNoteOutline,
   mdiPaletteOutline,
+  mdiPlus,
   mdiRefresh,
   mdiSilverwareForkKnife,
   mdiStarOutline,
   mdiTshirtCrewOutline,
 } from '@mdi/js'
 import { MdiIcon } from '@/components/icons'
-import { useDashboardControls } from '@/components/dashboard-shell'
+import { useDashboardControls, useStaff } from '@/components/dashboard-shell'
 import { EmptyState, formatMoney, InlineError, paginateItems, SegmentedFilter, StatusBadge, TablePagination, TableSkeleton } from '@/components/ui'
 import { getSupabase } from '@/lib/supabase'
+import { categoryCreationError, normalizeCategoryName, validateCategoryInput } from '@/lib/category-creation'
 
 type DateRange = 'day' | '3days' | 'week' | 'month'
 type CategoryMetric = {
@@ -90,6 +92,7 @@ const dateRangeOptions: ReadonlyArray<readonly [DateRange, string]> = [
 export function CategoryPerformanceScreen() {
   const searchParams = useSearchParams()
   const { eventType, liveDataVersion } = useDashboardControls()
+  const { can, profile } = useStaff()
   const [range, setRange] = useState<DateRange>(() => dateRangeFromQuery(searchParams.get('range')))
   const [performance, setPerformance] = useState<CategoryPerformance | null>(null)
   const [loading, setLoading] = useState(true)
@@ -98,7 +101,45 @@ export function CategoryPerformanceScreen() {
   const [detail, setDetail] = useState<CategoryDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState('')
+  const [showCreate, setShowCreate] = useState(false)
+  const [categoryName, setCategoryName] = useState('')
+  const [categoryDescription, setCategoryDescription] = useState('')
+  const [createError, setCreateError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [creating, setCreating] = useState(false)
+  const creatingRef = useRef(false)
+  const canCreateCategory = ['admin', 'superadmin'].includes(profile.default_role) && can('categories.create')
   const categoryId = searchParams.get('category') || ''
+
+  async function createCategory(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (creatingRef.current || !canCreateCategory) return
+    const validation = validateCategoryInput(categoryName, categoryDescription)
+    if (validation) { setCreateError(validation); return }
+    const supabase = getSupabase()
+    if (!supabase) { setCreateError('Unable to connect. Please try again.'); return }
+    const name = normalizeCategoryName(categoryName)
+    creatingRef.current = true
+    setCreating(true)
+    setCreateError('')
+    try {
+      const { error: requestError } = await supabase.rpc('admin_create_service_category', {
+        category_name: name,
+        category_description: categoryDescription.trim() || null,
+      })
+      if (requestError) { setCreateError(categoryCreationError(requestError)); return }
+      setCategoryName('')
+      setCategoryDescription('')
+      setShowCreate(false)
+      setNotice(`Category “${name}” added.`)
+      setRefreshKey((value) => value + 1)
+    } catch {
+      setCreateError('Unable to add the category. Please check your connection and try again.')
+    } finally {
+      creatingRef.current = false
+      setCreating(false)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -191,12 +232,24 @@ export function CategoryPerformanceScreen() {
       <section className="page-heading page-heading--with-action">
         <div><span className="eyebrow">MARKETPLACE ANALYTICS</span><h1>Category performance</h1><p>Valid service bookings and recognized MULTIVENT platform revenue, attributed to each booked service category.</p></div>
         <div className="overview-heading-actions">
+          {canCreateCategory && <button className="primary-button category-create-button" type="button" aria-expanded={showCreate} aria-controls="category-create-form" onClick={() => { setShowCreate((value) => !value); setCreateError(''); setNotice('') }} disabled={creating}><MdiIcon path={mdiPlus} />Add Category</button>}
           <SegmentedFilter ariaLabel="Category reporting date range" options={dateRangeOptions} value={range} onChange={(value) => setRange(value as DateRange)} className="dashboard-range-filter" />
           <button className="secondary-button" type="button" disabled={loading} onClick={() => setRefreshKey((value) => value + 1)}><MdiIcon path={mdiRefresh} />{loading ? 'Refreshing…' : 'Refresh'}</button>
         </div>
       </section>
 
       {error && <InlineError message={error} onClose={() => setError('')} />}
+      {notice && <div className="inline-success" role="status"><span>{notice}</span><button type="button" onClick={() => setNotice('')} aria-label="Dismiss">×</button></div>}
+      {canCreateCategory && showCreate && <form id="category-create-form" className="category-create-form" onSubmit={(event) => void createCategory(event)} noValidate>
+        <div><h2>Add a category</h2><p>Give the service category a unique name. A description is optional.</p><p>Mobile planning currently groups category names it does not recognize under Catering.</p></div>
+        <label htmlFor="category-name">Category name <span aria-hidden="true">*</span></label>
+        <input id="category-name" value={categoryName} onChange={(event) => setCategoryName(event.target.value)} maxLength={80} autoComplete="off" required aria-required="true" aria-describedby="category-name-help" disabled={creating} />
+        <small id="category-name-help">Required · Up to 80 characters. Names are checked without regard to case.</small>
+        <label htmlFor="category-description">Description <span>(optional)</span></label>
+        <textarea id="category-description" value={categoryDescription} onChange={(event) => setCategoryDescription(event.target.value)} maxLength={500} rows={3} disabled={creating} />
+        {createError && <InlineError message={createError} />}
+        <div className="category-create-actions"><button className="secondary-button" type="button" onClick={() => { setShowCreate(false); setCreateError('') }} disabled={creating}>Cancel</button><button className="primary-button" type="submit" disabled={creating}>{creating ? 'Adding…' : 'Add category'}</button></div>
+      </form>}
 
       <section className="category-performance-panel" aria-busy={loading}>
         <header className="category-performance-panel__header"><div><span className="eyebrow">CONFIGURED SERVICE CATEGORIES</span><h2>Marketplace activity by category</h2><p>{scopeCopy}. Revenue is paid or verified booking-payment commission only.</p></div><span className="category-performance-panel__count">{performance?.categories.length || 0} categories</span></header>

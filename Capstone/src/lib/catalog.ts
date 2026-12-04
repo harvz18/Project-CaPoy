@@ -7,12 +7,14 @@ import {
 import {
   getVenueBookingOptions,
   normalizeCategoryDetails,
+  summarizeCategoryDetails,
   type CateringPricingOption,
   type CateringCustomMenu,
   type ServiceCategoryDetails,
   type VenueBookingOption,
   type VenueBookingRules,
 } from './service-category-details'
+import { providerTagsFromFacts } from './provider-tags'
 import type { FloristServiceConfiguration } from './florist'
 import {
   photoVideoBookingConfigurationFrom,
@@ -79,6 +81,7 @@ export interface CoordinatorPackage {
 }
 
 export interface BudgetRecommendation {
+  order?: number
   availabilityStatus: 'available' | 'schedule_required' | 'unavailable'
   calculatedAmount?: number
   categoryBudget: number
@@ -93,6 +96,7 @@ export interface BudgetRecommendation {
 }
 
 export interface ServiceDecisionSignal {
+  order?: number
   averageRating: number
   bookingCount: number
   isMostBooked: boolean
@@ -141,6 +145,8 @@ export interface CatalogService {
   coordinatorUnavailableReason?: string
   coordinatorYearsExperience?: number
   coordinatorSpecializations?: string[]
+  decisionOrder?: number
+  clientSignalsLoaded?: boolean
   id: string
   categoryId: CatalogCategoryId
   categoryDbId?: string
@@ -731,7 +737,7 @@ const fetchCatalogServicesUncached = async (
       providerName,
       rating: averageRating > 0 ? averageRating.toFixed(1) : 'New',
       reviewCount: reviewRatings.length,
-      tags: [categoryName.toUpperCase()],
+      tags: providerTagsFromFacts(categoryName, summarizeCategoryDetails(categoryName, record.category_details)),
     } satisfies CatalogService
   })
 
@@ -888,7 +894,7 @@ export const fetchBudgetAwareRecommendations = async (): Promise<
   )
   if (error || !Array.isArray(data)) return recommendations
 
-  data.forEach((entry) => {
+  data.forEach((entry, index) => {
     if (!entry || typeof entry !== 'object') return
     const row = entry as Record<string, unknown>
     const itemId = textFrom(row.item_id, '')
@@ -901,6 +907,7 @@ export const fetchBudgetAwareRecommendations = async (): Promise<
     const calculatedAmount = Number(row.calculated_amount)
 
     recommendations.set(itemId, {
+      order: index,
       availabilityStatus,
       calculatedAmount: Number.isFinite(calculatedAmount) && calculatedAmount > 0
         ? calculatedAmount
@@ -929,7 +936,7 @@ export const fetchServiceDecisionSignals = async (): Promise<
   const { data, error } = await supabase.rpc('list_public_service_decision_signals')
   if (error || !Array.isArray(data)) return signals
 
-  data.forEach((entry) => {
+  data.forEach((entry, index) => {
     if (!entry || typeof entry !== 'object') return
     const row = entry as Record<string, unknown>
     const serviceId = textFrom(row.service_id, '')
@@ -940,6 +947,7 @@ export const fetchServiceDecisionSignals = async (): Promise<
     const reviewCount = Number(row.review_count)
 
     signals.set(serviceId, {
+      order: index,
       averageRating: Number.isFinite(averageRating) ? averageRating : 0,
       bookingCount: Number.isFinite(bookingCount) ? bookingCount : 0,
       isMostBooked: row.is_most_booked === true,
@@ -995,13 +1003,14 @@ const enrichClientCatalogInBackground = (primaryServices: CatalogService[]) => {
       const decisionSignal = decisionSignals.get(service.bookingServiceId ?? service.id)
       return {
         ...service,
+        clientSignalsLoaded: true,
+        decisionOrder: decisionSignal?.order,
         bookingCount: decisionSignal?.bookingCount ?? 0,
         budgetRecommendation: recommendations.get(service.bookingServiceId ?? service.id),
         isMostBooked: decisionSignal?.isMostBooked ?? false,
         popularityRank: decisionSignal?.popularityRank ?? service.popularityRank,
-        rating: decisionSignal && decisionSignal.reviewCount > 0
-          ? decisionSignal.averageRating.toFixed(1)
-          : service.rating,
+        rating: decisionSignal ? decisionSignal.reviewCount > 0
+          ? decisionSignal.averageRating.toFixed(1) : 'New' : service.rating,
         reviewCount: decisionSignal?.reviewCount ?? service.reviewCount,
       }
     })

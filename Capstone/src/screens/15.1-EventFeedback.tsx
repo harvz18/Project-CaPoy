@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native'
 import type { BookingItem } from './11-BookingScreen'
+import { completedFeedbackServices } from '../lib/event-feedback-eligibility'
 
 export interface ServiceFeedbackValue {
   bookingId: string
@@ -43,7 +44,7 @@ export const EventFeedbackScreen: React.FC<EventFeedbackScreenProps> = ({
   onClose,
   onSubmit,
 }) => {
-  const services = React.useMemo(() => booking?.services ?? [], [booking?.services])
+  const services = React.useMemo(() => completedFeedbackServices(booking?.services ?? []), [booking?.services])
   const [drafts, setDrafts] = React.useState<Record<string, Draft>>({})
   const [coordinatorDraft, setCoordinatorDraft] = React.useState<Draft>({ comment: '', rating: 0 })
   const [error, setError] = React.useState('')
@@ -63,15 +64,11 @@ export const EventFeedbackScreen: React.FC<EventFeedbackScreenProps> = ({
   }, [submitted])
 
   React.useEffect(() => {
-    setDrafts(
-      Object.fromEntries(
-        services.map((service) => [service.bookingId, { comment: '', rating: 0 }])
-      )
-    )
+    setDrafts({})
     setError('')
     setCoordinatorDraft({ comment: '', rating: 0 })
     setSubmitted(false)
-  }, [booking?.id, services])
+  }, [booking?.id])
 
   const ratedCount = services.filter((service) => (drafts[service.bookingId]?.rating ?? 0) > 0).length
   const hasCoordinator = Boolean(booking?.coordinatorUserId)
@@ -172,7 +169,7 @@ export const EventFeedbackScreen: React.FC<EventFeedbackScreenProps> = ({
         <View style={styles.introSection}>
           <Text style={styles.title}>Rate your event team</Text>
           <Text style={styles.subtitle}>
-            Rate every booked service and your coordinator. Comments are optional and help
+            Rate every completed service and your coordinator. Comments are optional and help
             future clients understand what went well and what could improve.
           </Text>
         </View>

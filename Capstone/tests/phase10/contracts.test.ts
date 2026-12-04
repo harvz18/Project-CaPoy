@@ -544,7 +544,7 @@ test('category budgets remain visible guidance without restricting service selec
   mustContain(browse, [
     "label: 'Services That Fits Your Budget'",
     "label: 'You Might Also Like'",
-    "label: 'Perfect For Your Wedding'",
+    "label: 'Available services'",
     'categoryBudgets = {}',
     'const categoryBudgetForVendor',
     'const fallbackBudgetEstimate',
@@ -892,7 +892,7 @@ test('completed service selection has a contained celebration and still opens th
     'useNativeDriver: true',
     '<SelectionCompletionConfetti visible={selectionCompletionVisible} />',
     'revealSelectedServicesAfterCompletion',
-    "You're All Set!",
+    'Ready to Review',
   ], 'selection-completion celebration')
 })
 
@@ -1106,7 +1106,7 @@ test('V10 Phase 5 uses explicit wizard controls and separates services by catego
     "label: 'You Might Also Like'",
     "vendors: visibleVendors.filter((vendor) => !isVendorWithinBudget(vendor))",
     "id: 'perfect-for-wedding'",
-    "label: 'Perfect For Your Wedding'",
+    "label: 'Available services'",
     'vendors: visibleVendors.filter(isVendorWithinBudget)',
     '<ServiceSectionList horizontal={section.horizontal}>',
     'contentContainerStyle={styles.sortOptionsContent}',
@@ -1321,11 +1321,10 @@ test('client home uses live eligible services, resumable drafts, and booking pro
   mustContain(recommendations, [
     "service.kind !== 'coordinator'",
     'service.isMock !== true',
-    'bookingCount',
-    'reviewReliability',
-    'sentimentReliability',
-    'Math.log1p(bookingCount)',
-    "'New service'",
+    'compareProviderRecommendationOrder',
+    'budgetRecommendation?.order',
+    'decisionOrder',
+    "'Available service'",
   ], 'reliable home-service ranking')
 })
 
@@ -1951,7 +1950,7 @@ test('V9 Phase 7 keeps historical packages while presenting coordinator-led prof
     "'Select Coordinator'",
   ], 'V9 client coordinator details')
   assert.doesNotMatch(details, /Coordinator packages|Choose coordinator package|Book coordinator only/)
-  assert.doesNotMatch(workspace, /Manage coordinator packages|onOpenPackages/)
+  assert.match(workspace, /onOpenPackages/, 'coordinators can manage their own packages from the workspace')
 })
 
 test('V9 Phase 8 completes allocated selections once and safely changes an unsubmitted service', () => {
@@ -1975,7 +1974,7 @@ test('V9 Phase 8 completes allocated selections once and safely changes an unsub
   ], 'V9 selection completion and replacement orchestration')
   mustContain(browse, [
     'showSelectionCompletionModal',
-    "You're All Set!",
+    'Ready to Review',
     'Review Selected Services',
     'revealSelectedServicesAfterCompletion',
     'accessibilityLabel={`Change ${service.name}`}',
@@ -3297,7 +3296,7 @@ test('redesigned client home preserves drafts, bookings, search, and marketplace
     "onSelectRecommendation?: (serviceId: string, source: 'featured' | 'recommended') => void",
     'onSelectTab?: (tab: ClientHomeTab) => void',
     "accessibilityLabel={isSearchExpanded ? 'Focus search' : 'Open search'}",
-    'accessibilityLabel="See all recommended services"',
+    'accessibilityLabel="Browse all services"',
   ], 'redesigned client-home data and action contract')
   assert.doesNotMatch(home, /ModernHomeScreen|client-home-appearance/,
     'The redesigned home must not retain the removed Classic/Modern appearance switch.')
@@ -3418,7 +3417,7 @@ test('V14 Phase 3 tracks each acceptance and blocks payment until all required r
   mustContain(merchant, [
     'payments(status, amount, service_subtotal',
     'Awaiting provider confirmations',
-    'No client payment yet — accept this request to help unlock payment.',
+    'No verified client payment is recorded for this service yet.',
   ], 'V14 pre-payment provider and client request visibility')
   assert.doesNotMatch(merchant, /payments!inner/,
     'pre-payment booking requests must not require a payment join to appear')

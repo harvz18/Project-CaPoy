@@ -77,14 +77,6 @@ export type {
 export { MerchantBookingDetailScreen } from './20-BookingDetail'
 export type { MerchantBookingDetailValue } from './20-BookingDetail'
 export { ReviewPerformanceScreen } from './21-ReviewPerformance'
-export type {
-  MerchantPerformanceReview,
-  ReviewMention,
-  ReviewPerformancePeriod,
-  ReviewPerformanceSummary,
-  ReviewRatingFilter,
-  ReviewSentiment,
-} from './21-ReviewPerformance'
 export { MerchantProfileScreen } from './22-MerchantProfile'
 export { AccountProfileScreen } from './24-AccountProfile'
 export { ClientRefundsScreen } from './24.1-ClientWallet'
@@ -190,7 +182,7 @@ export type {
 export { EventSummaryScreen } from './12-EventSummary'
 export type { EventSummaryDetails, EventSummaryOrderItem } from './12-EventSummary'
 export { ConfirmationScreen } from './13-Confirmation'
-export type { ConfirmationLineItem, ConfirmationReceipt } from './13-Confirmation'
+export type { ReceiptLineItem, VerifiedPaymentReceipt } from '../lib/verified-receipt'
 export { EventLedgerScreen } from './14-EventLedger'
 export type {
   LedgerCategory,

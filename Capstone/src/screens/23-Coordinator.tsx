@@ -18,8 +18,10 @@ import {
 } from 'react-native'
 import { Text } from '../components/AppText'
 import { BrandIdentity } from '../components/BrandIdentity'
+import { DashboardAlerts } from '../components/DashboardAlerts'
+import type { MerchantNotification } from './22.5-Notification'
 import { CoordinatorBottomNavigation } from '../components/CoordinatorBottomNavigation'
-import { colors } from '../theme/tokens'
+import { colors, spacing, workspace, workspaceStatusFor } from '../theme/tokens'
 import {
   ChurchLocationMap,
   ChurchTimePickerModal,
@@ -60,6 +62,9 @@ interface CoordinatorScreenProps {
   isLoading?: boolean
   isRefreshing?: boolean
   initialScrollOffset?: number
+  notifications?: MerchantNotification[]
+  focusTaskId?: string
+  focusInvitationId?: string
   showBottomNavigation?: boolean
   onCreateTask?: (input: CreateCoordinatorTaskInput) => Promise<CoordinatorResult>
   onConfirmChurchArrangement?: (input: ConfirmChurchWeddingArrangementInput) => Promise<CoordinatorResult>
@@ -68,9 +73,12 @@ interface CoordinatorScreenProps {
   onOpenEvent?: (event: CoordinatorEvent) => void
   onSaveChurchArrangement?: (input: SaveChurchWeddingArrangementInput) => Promise<CoordinatorResult>
   onOpenNotifications?: () => void
+  onSelectNotification?: (notification: MerchantNotification) => void
+  onClearNotificationFocus?: () => void
   onOpenMessages?: () => void
   onOpenProfile?: () => void
   onOpenServiceProfile?: () => void
+  onOpenPackages?: () => void
   onRefresh?: () => void
   onRespondInvitation?: (invitation: CoordinatorInvitation, accepted: boolean) => void
   onSignOut?: () => void
@@ -330,6 +338,7 @@ const EventCard: React.FC<{
   onSaveChurchArrangement,
 }) => {
   const progress = eventProgress(event)
+  const eventStatusTone = workspaceStatusFor(event.status)
   const venue = event.venue || event.location || 'Venue to be confirmed'
   const bookingServices = event.services.filter((service) => service.booked && service.bookingId)
   const pendingBookingCount = bookingServices.filter((service) =>
@@ -370,8 +379,8 @@ const EventCard: React.FC<{
           </View>
           <View style={styles.eventHeaderAside}>
             {expanded ? (
-              <View style={styles.statusPill}>
-                <Text style={styles.statusPillText}>{statusLabel(event.status)}</Text>
+              <View style={[styles.statusPill, { backgroundColor: eventStatusTone.background }]}>
+                <Text style={[styles.statusPillText, { color: eventStatusTone.text }]}>{statusLabel(event.status)}</Text>
               </View>
             ) : (
               <View style={styles.eventCountdownBadge}>
@@ -1480,6 +1489,9 @@ export const CoordinatorScreen: React.FC<CoordinatorScreenProps> = ({
   isLoading = false,
   isRefreshing = false,
   initialScrollOffset = 0,
+  notifications = [],
+  focusTaskId,
+  focusInvitationId,
   showBottomNavigation = true,
   onCreateTask,
   onConfirmChurchArrangement,
@@ -1489,8 +1501,11 @@ export const CoordinatorScreen: React.FC<CoordinatorScreenProps> = ({
   onSaveChurchArrangement,
   onOpenMessages,
   onOpenNotifications,
+  onSelectNotification,
+  onClearNotificationFocus,
   onOpenProfile,
   onOpenServiceProfile,
+  onOpenPackages,
   onRefresh,
   onRespondInvitation,
   onToggleTask,
@@ -1522,6 +1537,9 @@ export const CoordinatorScreen: React.FC<CoordinatorScreenProps> = ({
     (event) => event.status !== 'completed' && event.status !== 'cancelled'
   )
   const openTasks = dashboard.tasks.filter((task) => task.status !== 'completed')
+  const focusedTask = dashboard.tasks.find((task) => task.id === focusTaskId)
+  const focusedInvitation = dashboard.invitations.find((invitation) => invitation.eventId === focusInvitationId)
+  const otherInvitations = dashboard.invitations.filter((invitation) => invitation.eventId !== focusInvitationId)
   const completedTasks = dashboard.tasks.length - openTasks.length
   const attentionTasks = openTasks.filter((task) => taskIsOverdue(task) || taskIsDueToday(task))
   const filteredTasks = dashboard.tasks.filter((task) => {
@@ -1647,6 +1665,7 @@ export const CoordinatorScreen: React.FC<CoordinatorScreenProps> = ({
             </Pressable>
           </View>
         </View>
+
       </View>
 
       <Animated.ScrollView
@@ -1696,6 +1715,16 @@ export const CoordinatorScreen: React.FC<CoordinatorScreenProps> = ({
             </Pressable>
           ) : null}
         </View>
+
+        {focusedTask || focusedInvitation ? <View style={styles.sectionBlock}>
+          <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>{focusedTask ? 'Task reminder' : 'Booking request'}</Text><Pressable accessibilityRole="button" onPress={onClearNotificationFocus}><Text style={styles.sectionLink}>Show all</Text></Pressable></View>
+          {focusedTask ? <View style={styles.taskListCard}><TaskRow busy={busyTaskId === focusedTask.id} task={focusedTask} onToggle={() => onToggleTask?.(focusedTask)} /></View> : null}
+          {focusedInvitation ? <InvitationCard busy={busyInvitationId === focusedInvitation.eventId} invitation={focusedInvitation} onRespond={onRespondInvitation} /> : null}
+        </View> : null}
+        <DashboardAlerts notifications={notifications} onOpen={(notification) => onSelectNotification?.(notification)} onOpenAll={() => onOpenNotifications?.()} />
+        <Pressable accessibilityRole="button" accessibilityLabel="Manage curated packages" onPress={onOpenPackages} style={styles.packageEntry}>
+          <MaterialIcons color={palette.primaryContainer} name="inventory-2" size={22} /><View style={styles.welcomeCopy}><Text style={styles.sectionTitle}>Curated packages</Text><Text style={styles.greetingSubtitle}>Manage services, providers, and pricing</Text></View><MaterialIcons color={palette.primaryContainer} name="chevron-right" size={22} />
+        </Pressable>
 
         {isWide ? <View style={styles.tabBar} accessibilityRole="tablist">
           {tabs.map((tab) => {
@@ -1837,17 +1866,17 @@ export const CoordinatorScreen: React.FC<CoordinatorScreenProps> = ({
           </View>
         ) : null}
 
-        {dashboard.invitations.length ? (
+        {otherInvitations.length ? (
           <View style={styles.invitationsBlock}>
             <View style={styles.sectionHeader}>
               <View>
                 <Text style={styles.sectionEyebrow}>AWAITING YOUR RESPONSE</Text>
                 <Text style={styles.sectionTitle}>Booking requests</Text>
               </View>
-              <Text style={styles.sectionCount}>{dashboard.invitations.length} pending</Text>
+              <Text style={styles.sectionCount}>{otherInvitations.length} pending</Text>
             </View>
             <View style={styles.invitationList}>
-              {dashboard.invitations.map((invitation) => (
+              {otherInvitations.map((invitation) => (
                 <InvitationCard
                   key={invitation.eventId}
                   busy={busyInvitationId === invitation.eventId}
@@ -1900,8 +1929,6 @@ export const CoordinatorScreen: React.FC<CoordinatorScreenProps> = ({
               ))}
             </View>
 
-            <CoordinatorWalletSummary wallet={dashboard.wallet} />
-
             <View style={[styles.overviewGrid, isWide && styles.overviewGridWide]}>
               <View style={styles.overviewColumn}>
                 <View style={styles.sectionHeader}>
@@ -1949,6 +1976,7 @@ export const CoordinatorScreen: React.FC<CoordinatorScreenProps> = ({
                 </View>
               </View>
             </View>
+            <CoordinatorWalletSummary wallet={dashboard.wallet} />
           </>
         ) : activeView === 'events' ? (
           <View style={styles.sectionBlock}>
@@ -2043,7 +2071,7 @@ export const CoordinatorScreen: React.FC<CoordinatorScreenProps> = ({
 }
 
 const palette = {
-  background: '#E9EDF0',
+  background: workspace.background,
   border: 'rgba(255, 255, 255, 0.72)',
   danger: '#A12C40',
   dangerSoft: '#FBECEF',
@@ -2078,6 +2106,7 @@ const neoRaisedSmall = {
 } as const
 
 const styles = StyleSheet.create({
+  packageEntry: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, padding: 12, marginBottom: spacing.lg, borderRadius: workspace.cardRadius, borderWidth: 1, borderColor: workspace.border, backgroundColor: workspace.surface },
   screen: { flex: 1, backgroundColor: palette.background },
   topBar: {
     zIndex: 20,
@@ -2196,7 +2225,7 @@ const styles = StyleSheet.create({
   refreshButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderColor: '#D8C5C8', borderRadius: 9, paddingHorizontal: 14, marginTop: 20 },
   refreshButtonText: { color: palette.primaryContainer, fontSize: 12, lineHeight: 16, fontWeight: '700' },
   statsGrid: { flexDirection: 'row', gap: 10, marginBottom: 22 },
-  statCard: { minWidth: 0, minHeight: 92, flex: 1, justifyContent: 'space-between', borderWidth: 1, borderColor: palette.border, borderRadius: 16, backgroundColor: palette.surface, padding: 12, ...neoRaisedSmall },
+  statCard: { minWidth: 0, minHeight: 72, flex: 1, justifyContent: 'space-between', borderWidth: 1, borderColor: palette.border, borderRadius: 16, backgroundColor: palette.surface, padding: 12, ...neoRaisedSmall },
   statCardBlue: {
     boxShadow: '5px 5px 12px rgba(37, 99, 235, 0.26), -4px -4px 10px rgba(255, 255, 255, 0.94)',
     shadowColor: '#2563EB',
@@ -2256,12 +2285,12 @@ const styles = StyleSheet.create({
   sectionBlock: { marginBottom: 18 },
   sectionHeader: { minHeight: 42, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12, paddingBottom: 6, marginBottom: 10 },
   sectionEyebrow: { color: palette.primaryContainer, fontSize: 12, lineHeight: 16, fontWeight: '700', letterSpacing: 0.9 },
-  sectionTitle: { color: palette.text, fontSize: 17, lineHeight: 23, fontWeight: '700', marginTop: 2 },
+  sectionTitle: { color: palette.text, ...workspace.sectionHeading, marginTop: 2 },
   sectionLink: { color: palette.primaryContainer, fontSize: 12, lineHeight: 16, fontWeight: '700' },
   sectionCount: { color: palette.secondary, fontSize: 12, lineHeight: 16, fontWeight: '600' },
   invitationsBlock: { marginBottom: 24 },
   invitationList: { gap: 10 },
-  invitationCard: { borderWidth: 1, borderColor: palette.border, borderRadius: 16, backgroundColor: palette.surface, padding: 14, ...neoRaisedSmall },
+  invitationCard: { borderWidth: 1, borderColor: workspace.border, borderRadius: workspace.cardRadius, backgroundColor: workspace.surface, padding: 14, ...neoRaisedSmall },
   invitationHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   invitationIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: palette.primarySoft },
   invitationCopy: { minWidth: 0, flex: 1 },
@@ -2346,7 +2375,7 @@ const styles = StyleSheet.create({
   eventList: { gap: 12 },
   eventListWide: { flexDirection: 'row', flexWrap: 'wrap' },
   eventCardWide: { width: '49%' },
-  eventCard: { flexDirection: 'row', borderWidth: 1, borderColor: palette.border, borderRadius: 16, backgroundColor: palette.surface, ...neoRaisedSmall },
+  eventCard: { flexDirection: 'row', borderWidth: 1, borderColor: workspace.border, borderRadius: workspace.cardRadius, backgroundColor: workspace.surface, ...neoRaisedSmall },
   eventCardBody: { minWidth: 0, flex: 1, padding: 14 },
   eventCardHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, marginBottom: 10 },
   eventHeadingCopy: { minWidth: 0, flex: 1 },
@@ -2457,7 +2486,7 @@ const styles = StyleSheet.create({
   providerAction: { minHeight: 32, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, borderWidth: 1, borderColor: '#D8C5C8', borderRadius: 8, backgroundColor: palette.surface, paddingHorizontal: 10 },
   providerActionText: { color: palette.primaryContainer, fontSize: 12, lineHeight: 16, fontWeight: '700' },
   noServicesText: { color: palette.muted, fontSize: 12, lineHeight: 16, fontStyle: 'italic' },
-  taskListCard: { borderWidth: 1, borderColor: palette.border, borderRadius: 16, backgroundColor: palette.surface, ...neoRaisedSmall },
+  taskListCard: { borderWidth: 1, borderColor: workspace.border, borderRadius: workspace.cardRadius, backgroundColor: workspace.surface, ...neoRaisedSmall },
   taskRow: { minHeight: 70, flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: 'rgba(174, 184, 192, 0.35)', padding: 12 },
   taskRowCompleted: { backgroundColor: '#FBFAFA' },
   taskCheckbox: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: '#B9AFAD', borderRadius: 7, marginTop: 1 },

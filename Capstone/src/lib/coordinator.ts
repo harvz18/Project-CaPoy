@@ -202,6 +202,27 @@ export interface CoordinatorManagedPackageItem {
   serviceStatus: string
 }
 
+export const fetchCoordinatorPackageOptions = async (): Promise<CoordinatorResult<import('./coordinator-package-validation').CoordinatorPackageOption[]>> => {
+  if (!supabase || !supabaseConfig.isConfigured) return { data: [], message: unavailableMessage, ok: false }
+  const rows: unknown[] = []
+  const pageSize = 500
+  for (let start = 0; ; start += pageSize) {
+    const { data, error } = await supabase.rpc('get_coordinator_package_service_options').range(start, start + pageSize - 1)
+    if (error || !Array.isArray(data)) return { data: [], message: error?.message ?? 'Unable to load provider services.', ok: false }
+    rows.push(...data)
+    if (data.length < pageSize) break
+  }
+  return { ok: true, data: rows.flatMap((entry) => {
+    const row = recordFrom(entry)
+    const id = textFrom(row.service_id)
+    if (!id) return []
+    return [{ id, name: textFrom(row.service_name, 'Service'), categoryName: textFrom(row.category_name, 'Service'),
+      providerName: textFrom(row.provider_name, 'Provider'), providerStatus: textFrom(row.provider_status), accountStatus: textFrom(row.account_status),
+      serviceStatus: textFrom(row.service_status), isAvailable: row.is_available === true,
+      basePrice: Number(row.base_price ?? 0), pricingUnit: textFrom(row.pricing_unit, 'event') }]
+  }) }
+}
+
 export interface CoordinatorManagedPackage {
   description: string
   eventType: 'wedding' | 'preWedding' | 'postWedding'

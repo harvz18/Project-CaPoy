@@ -1,332 +1,134 @@
-import { Text } from '../components/AppText'
 import React from 'react'
-import { Animated, Pressable, ScrollView, StyleSheet,  View } from 'react-native'
-
-export interface ConfirmationLineItem {
-  detail?: string
-  id: string
-  name: string
-  price: number
-}
-
-export interface ConfirmationReceipt {
-  currencySymbol: string
-  eventDate: string
-  items: ConfirmationLineItem[]
-  referenceNumber: string
-  serviceFee: number
-}
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import * as Print from 'expo-print'
+import * as Sharing from 'expo-sharing'
+import { Text } from '../components/AppText'
+import { receiptDate, receiptMoney, verifiedReceiptHtml, type VerifiedPaymentReceipt } from '../lib/verified-receipt'
 
 interface ConfirmationScreenProps {
-  receipt?: ConfirmationReceipt
-  onBackHome?: () => void
-  onViewBookings?: () => void
+  receipt?: VerifiedPaymentReceipt
+  error?: string
+  loading?: boolean
+  onBack?: () => void
+  onRetry?: () => void
 }
 
-const defaultReceipt: ConfirmationReceipt = {
-  referenceNumber: '#MV-2026-8821',
-  eventDate: 'Oct 24, 2026',
-  currencySymbol: '₱',
-  items: [
-    {
-      id: 'djPackage',
-      name: 'Premium DJ Package',
-      detail: '4 hours of playtime',
-      price: 1200,
-    },
-    {
-      id: 'lighting',
-      name: 'Lighting Setup add-on',
-      price: 350,
-    },
-  ],
-  serviceFee: 45,
-}
+export const ConfirmationScreen: React.FC<ConfirmationScreenProps> = ({ receipt, error, loading, onBack, onRetry }) => {
+  const [busy, setBusy] = React.useState(false)
+  const [actionError, setActionError] = React.useState('')
 
-const formatMoney = (symbol: string, value: number) =>
-  `${symbol}${Math.max(0, Math.round(value)).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`
+  const printReceipt = async () => {
+    if (!receipt || busy) return
+    setActionError('')
+    const html = verifiedReceiptHtml(receipt)
+    if (Platform.OS === 'web') {
+      const windowToPrint = window.open('', '_blank')
+      if (!windowToPrint) {
+        setActionError('Allow pop-ups to print this receipt, then try again.')
+        return
+      }
+      windowToPrint.document.open()
+      windowToPrint.document.write(html)
+      windowToPrint.document.close()
+      windowToPrint.focus()
+      windowToPrint.print()
+      return
+    }
+    setBusy(true)
+    try { await Print.printAsync({ html }) }
+    catch { setActionError('Unable to print the receipt. Please try again.') }
+    finally { setBusy(false) }
+  }
 
-export const ConfirmationScreen: React.FC<ConfirmationScreenProps> = ({
-  receipt = defaultReceipt,
-  onBackHome,
-  onViewBookings,
-}) => {
-  const iconOpacity = React.useRef(new Animated.Value(0)).current
-  const iconScale = React.useRef(new Animated.Value(0.8)).current
-  const totalPaid = receipt.items.reduce((total, item) => total + item.price, 0)
-
-  React.useEffect(() => {
-    Animated.parallel([
-      Animated.timing(iconOpacity, {
-        duration: 500,
-        toValue: 1,
-        useNativeDriver: true,
-      }),
-      Animated.spring(iconScale, {
-        damping: 12,
-        stiffness: 150,
-        toValue: 1,
-        useNativeDriver: true,
-      }),
-    ]).start()
-  }, [iconOpacity, iconScale])
+  const saveReceipt = async () => {
+    if (!receipt || busy) return
+    setActionError('')
+    const html = verifiedReceiptHtml(receipt)
+    if (Platform.OS === 'web') {
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = 'multivent-payment-receipt.html'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      return
+    }
+    setBusy(true)
+    try {
+      if (!await Sharing.isAvailableAsync()) throw new Error('Sharing is unavailable on this device.')
+      const file = await Print.printToFileAsync({ html })
+      await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', dialogTitle: 'Save payment receipt', UTI: 'com.adobe.pdf' })
+    } catch (failure) {
+      setActionError(failure instanceof Error ? failure.message : 'Unable to save the receipt. Please try again.')
+    } finally { setBusy(false) }
+  }
 
   return (
     <View style={styles.screen}>
-      <View style={styles.successBanner}>
-        <Animated.View
-          style={[
-            styles.successIconCircle,
-            { opacity: iconOpacity, transform: [{ scale: iconScale }] },
-          ]}
-        >
-          <Text style={styles.successCheck}>{'\u2713'}</Text>
-        </Animated.View>
-        <Text style={styles.title}>Booking Confirmed!</Text>
-        <Text style={styles.subtitle}>Thank you for your booking.</Text>
-      </View>
-
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.receiptCard}>
-          <View style={styles.receiptHeader}>
-            <ReceiptMeta label="Reference No." value={receipt.referenceNumber} />
-            <ReceiptMeta label="Event Date" value={receipt.eventDate} />
-          </View>
-
-          <View style={styles.receiptBody}>
-            {receipt.items.map((item) => (
-              <View key={item.id} style={styles.lineItemGroup}>
-                <View style={styles.lineItem}>
-                  <Text style={styles.lineItemName}>{item.name}</Text>
-                  <Text style={styles.lineItemPrice}>
-                    {formatMoney(receipt.currencySymbol, item.price)}
-                  </Text>
-                </View>
-                {item.detail && (
-                  <View style={styles.itemDetail}>
-                    <Text style={styles.itemDetailText}>{item.detail}</Text>
-                  </View>
-                )}
-              </View>
-            ))}
-
-            <View style={styles.serviceFeeRow}>
-              <Text style={styles.serviceFeeText}>MULTIVENT Fee (Included)</Text>
-              <Text style={styles.serviceFeeText}>
-                {formatMoney(receipt.currencySymbol, receipt.serviceFee)}
-              </Text>
-            </View>
-
+      <ScrollView contentContainerStyle={styles.content}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to booking details" onPress={onBack} style={styles.back}><Text style={styles.backText}>{'‹'} Booking details</Text></Pressable>
+        <Text accessibilityRole="header" style={styles.title}>Payment receipt</Text>
+        {loading ? <View style={styles.state}><ActivityIndicator color="#6B1E2E" /><Text style={styles.muted}>Loading verified payment…</Text></View> : null}
+        {!loading && (error || !receipt) ? <View style={styles.state}><Text accessibilityRole="alert" style={styles.error}>{error || 'No verified receipt is available.'}</Text><Pressable accessibilityRole="button" onPress={onRetry} style={styles.secondary}><Text style={styles.secondaryText}>Try again</Text></Pressable></View> : null}
+        {!loading && receipt ? <>
+          <View style={styles.card}>
+            <View style={styles.seal}><Text style={styles.sealText}>✓ PAYMENT VERIFIED</Text></View>
+            {receipt.environment === 'test' ? <Text style={styles.test}>TEST PAYMENT</Text> : null}
+            <Text style={styles.event}>{receipt.eventName}</Text>
+            <Text style={styles.muted}>Payment ID: {receipt.paymentId}</Text>
+            <Text style={styles.muted}>Verified: {receiptDate(receipt.verifiedAt)} (Manila)</Text>
+            <Text style={styles.muted}>{receipt.paymentType === 'deposit' ? 'Downpayment' : 'Full payment'}</Text>
             <View style={styles.divider} />
-
-            <View style={styles.totalRow}>
-              <Text style={styles.totalLabel}>Total Paid</Text>
-              <Text style={styles.totalValue}>
-                {formatMoney(receipt.currencySymbol, totalPaid)}
-              </Text>
-            </View>
+            {receipt.items.map((item) => <View key={item.id} style={styles.item}>
+              <Text style={styles.itemTitle}>{item.name}</Text>
+              <ReceiptRow label="Service" value={receiptMoney(item.serviceSubtotal)} />
+              <ReceiptRow label="Platform fee" value={receiptMoney(item.platformFee)} />
+              <ReceiptRow label="Charge" value={receiptMoney(item.totalCharge)} />
+              <ReceiptRow label="Paid" value={receiptMoney(item.amountPaid)} />
+              <ReceiptRow label="Balance after payment" value={receiptMoney(item.remainingBalance)} />
+            </View>)}
+            <ReceiptRow label="Service subtotal" value={receiptMoney(receipt.serviceSubtotal)} />
+            <ReceiptRow label="Platform fee" value={receiptMoney(receipt.platformFee)} />
+            <ReceiptRow label="Total charge" value={receiptMoney(receipt.totalCharge)} strong />
+            <ReceiptRow label="Amount paid" value={receiptMoney(receipt.amountPaid)} strong />
+            <ReceiptRow label="Remaining balance after this payment" value={receiptMoney(receipt.remainingBalance)} strong />
+            <Text style={styles.note}>This receipt verifies this payment only. The balance is the amount remaining immediately after this payment; later payments or adjustments are not reflected.</Text>
           </View>
-        </View>
-
-        <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={onViewBookings}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              pressed && styles.primaryButtonPressed,
-            ]}
-          >
-            <Text style={styles.primaryButtonText}>View My Bookings</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            onPress={onBackHome}
-            style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.secondaryButtonText}>Back to Home</Text>
-          </Pressable>
-        </View>
+          {actionError ? <Text accessibilityRole="alert" style={styles.error}>{actionError}</Text> : null}
+          <View style={styles.actions}>
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => void printReceipt()} style={styles.primary}><Text style={styles.primaryText}>Print receipt</Text></Pressable>
+            <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => void saveReceipt()} style={styles.secondary}><Text style={styles.secondaryText}>{busy ? 'Preparing…' : Platform.OS === 'web' ? 'Save receipt' : 'Save or share PDF'}</Text></Pressable>
+          </View>
+        </> : null}
       </ScrollView>
     </View>
   )
 }
 
-interface ReceiptMetaProps {
-  label: string
-  value: string
-}
-
-const ReceiptMeta: React.FC<ReceiptMetaProps> = ({ label, value }) => (
-  <View style={styles.metaRow}>
-    <Text style={styles.metaLabel}>{label}</Text>
-    <Text style={styles.metaValue}>{value}</Text>
-  </View>
+const ReceiptRow = ({ label, value, strong = false }: { label: string; value: string; strong?: boolean }) => (
+  <View style={styles.row}><Text style={[styles.rowLabel, strong && styles.strong]}>{label}</Text><Text style={[styles.rowValue, strong && styles.strong]}>{value}</Text></View>
 )
 
-const palette = {
-  background: '#FFFFFF',
-  border: '#E3E2E2',
-  burgundy: '#6B1E2E',
-  muted: '#5E5E5E',
-  surface: '#F9F9F9',
-  surfaceContainer: '#EEEEEE',
-  surfaceLow: '#F3F3F4',
-  text: '#1A1C1C',
-} as const
-
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: palette.background },
-  successBanner: {
-    width: '100%',
-    alignItems: 'center',
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
-    backgroundColor: palette.surfaceContainer,
-    paddingHorizontal: 20,
-    paddingTop: 64,
-    paddingBottom: 32,
-  },
-  successIconCircle: {
-    width: 80,
-    height: 80,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 40,
-    backgroundColor: palette.background,
-    marginBottom: 24,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 3,
-  },
-  successCheck: { color: palette.burgundy, fontSize: 40, lineHeight: 44, fontWeight: '700' },
-  title: {
-    color: palette.burgundy,
-    fontSize: 24,
-    lineHeight: 32,
-    fontWeight: '600',
-    textAlign: 'center',
-    marginBottom: 8,
-  },
-  subtitle: { color: palette.muted, fontSize: 16, lineHeight: 26, textAlign: 'center' },
-  content: {
-    width: '100%',
-    maxWidth: 448,
-    minHeight: 520,
-    flexGrow: 1,
-    alignSelf: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 24,
-    paddingBottom: 32,
-  },
-  receiptCard: {
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 12,
-    backgroundColor: palette.background,
-    marginBottom: 32,
-    shadowColor: palette.burgundy,
-    shadowOffset: { width: 0, height: 10 },
-    shadowOpacity: 0.03,
-    shadowRadius: 15,
-    elevation: 2,
-  },
-  receiptHeader: {
-    gap: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
-    backgroundColor: palette.surfaceLow,
-    padding: 20,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 16,
-  },
-  metaLabel: { color: palette.muted, fontSize: 16, lineHeight: 24 },
-  metaValue: {
-    flexShrink: 1,
-    color: palette.text,
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '700',
-    textAlign: 'right',
-  },
-  receiptBody: { padding: 20 },
-  lineItemGroup: { marginBottom: 16 },
-  lineItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
-  },
-  lineItemName: {
-    flex: 1,
-    color: palette.text,
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '600',
-  },
-  lineItemPrice: { color: palette.text, fontSize: 16, lineHeight: 24 },
-  itemDetail: {
-    borderLeftWidth: 2,
-    borderLeftColor: palette.border,
-    paddingLeft: 14,
-    marginTop: 12,
-  },
-  itemDetailText: { color: palette.muted, fontSize: 14, lineHeight: 21 },
-  serviceFeeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
-    marginBottom: 16,
-  },
-  serviceFeeText: { color: palette.muted, fontSize: 14, lineHeight: 21 },
-  divider: { height: 1, backgroundColor: palette.border, marginVertical: 16 },
-  totalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 16,
-  },
-  totalLabel: { color: palette.text, fontSize: 20, lineHeight: 28, fontWeight: '600' },
-  totalValue: { color: palette.burgundy, fontSize: 20, lineHeight: 28, fontWeight: '700' },
-  actions: { gap: 3, marginTop: 'auto' },
-  primaryButton: {
-    width: '100%',
-    minHeight: 52,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: palette.burgundy,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  primaryButtonText: { color: palette.background, fontSize: 16, lineHeight: 24, fontWeight: '600' },
-  primaryButtonPressed: { opacity: 0.88, transform: [{ scale: 0.98 }] },
-  secondaryButton: {
-    width: '100%',
-    minHeight: 48,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 12,
-    backgroundColor: 'transparent',
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-  },
-  secondaryButtonText: { color: palette.muted, fontSize: 14, lineHeight: 20 },
-  pressed: { opacity: 0.58 },
+  screen: { flex: 1, backgroundColor: '#E9EDF0' },
+  content: { width: '100%', maxWidth: 620, alignSelf: 'center', padding: 20, paddingBottom: 48 },
+  back: { minHeight: 44, justifyContent: 'center' }, backText: { color: '#6B1E2E', fontSize: 15, fontWeight: '700' },
+  title: { color: '#542033', fontSize: 24, lineHeight: 32, fontWeight: '800', marginVertical: 14 },
+  state: { gap: 14, padding: 24, alignItems: 'center' },
+  card: { borderWidth: 1, borderColor: '#D4DADC', borderRadius: 16, backgroundColor: '#FFFFFF', padding: 20, gap: 6 },
+  seal: { alignSelf: 'flex-start', borderWidth: 2, borderColor: '#28664A', borderRadius: 18, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8 },
+  sealText: { color: '#28664A', fontWeight: '800', fontSize: 12 }, test: { color: '#9D1826', fontSize: 13, fontWeight: '800' },
+  event: { color: '#242424', fontSize: 18, lineHeight: 24, fontWeight: '700' },
+  muted: { color: '#59636B', fontSize: 13, lineHeight: 19 },
+  divider: { height: 1, backgroundColor: '#D4DADC', marginVertical: 10 },
+  item: { borderBottomWidth: 1, borderBottomColor: '#E2E5E7', paddingBottom: 10, marginBottom: 8 },
+  itemTitle: { color: '#242424', fontSize: 15, lineHeight: 21, fontWeight: '700', marginBottom: 5 },
+  row: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 3 },
+  rowLabel: { flex: 1, color: '#4B555D', fontSize: 13, lineHeight: 19 }, rowValue: { color: '#242424', fontSize: 13, lineHeight: 19, textAlign: 'right' },
+  strong: { color: '#542033', fontWeight: '800' }, note: { color: '#59636B', fontSize: 12, lineHeight: 18, marginTop: 12 },
+  actions: { gap: 10, marginTop: 16 }, primary: { minHeight: 48, borderRadius: 24, backgroundColor: '#6B1E2E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  primaryText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' }, secondary: { minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: '#6B1E2E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
+  secondaryText: { color: '#6B1E2E', fontSize: 14, fontWeight: '700' }, error: { color: '#A01327', fontSize: 13, lineHeight: 19, marginTop: 10 },
 })

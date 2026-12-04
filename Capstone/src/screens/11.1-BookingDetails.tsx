@@ -53,6 +53,7 @@ interface BookingDetailsScreenProps {
   onLoadFoodTastingSlots?: (bookingId: string, useV15?: boolean) => Promise<CateringFoodTastingSlotsResult>
   onLoadFoodTastingRescheduleSlots?: (bookingId: string) => Promise<CateringFoodTastingSlotsResult>
   onStartPayment?: () => void
+  onViewReceipt?: () => void
   onRequestFoodTasting?: (value: {
     bookingId: string
     note?: string
@@ -213,6 +214,22 @@ const completionPaymentLabel = (service: NonNullable<BookingItem['services']>[nu
   return 'Awaiting remaining payment'
 }
 
+const bookedServiceStatusLabel = (status: NonNullable<BookingItem['services']>[number]['status']) => ({
+  cancelled: 'CANCELLED',
+  completed: 'COMPLETED',
+  confirmed: 'CONFIRMED',
+  declined: 'DECLINED',
+  requested: 'REQUESTED',
+}[status])
+
+const bookingAgreementLabel = (status: NonNullable<BookingItem['services']>[number]['status']) => ({
+  cancelled: 'Booking cancelled',
+  completed: 'Service completed',
+  confirmed: 'Provider accepted',
+  declined: 'Provider declined',
+  requested: 'Awaiting provider acceptance',
+}[status])
+
 const formatTastingDate = (value: string) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
   if (!match) return value
@@ -306,6 +323,7 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
   onLoadFoodTastingSlots,
   onLoadFoodTastingRescheduleSlots,
   onStartPayment,
+  onViewReceipt,
   onRequestFoodTasting,
   onRescheduleBooking,
   onRescheduleFoodTasting,
@@ -415,7 +433,7 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
   const primaryBookingAction = isCompleted
     ? canShareEventExperience
       ? 'shareExperience'
-      : 'experienceShared'
+      : booking?.hasFeedback ? 'experienceShared' : 'feedbackUnavailable'
     : paymentVerified
       ? 'paymentConfirmed'
       : paymentRecorded
@@ -431,6 +449,7 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
     checkingPayment: 'Checking Payment',
     confirmPayment: paymentFailed ? 'Retry Payment' : 'Confirm Payment',
     experienceShared: 'Experience Shared',
+    feedbackUnavailable: 'Feedback Unavailable',
     paymentConfirmed: 'Payment Confirmed',
     paymentLocked: 'Awaiting Confirmations',
     paymentPending: 'Payment Pending',
@@ -477,6 +496,7 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
   const [finalMenuResponseError, setFinalMenuResponseError] = React.useState('')
   const [isSavingFinalMenuResponse, setIsSavingFinalMenuResponse] = React.useState(false)
   const [dismissedTastingPrompts, setDismissedTastingPrompts] = React.useState<Set<string>>(new Set())
+  const [expandedServiceIds, setExpandedServiceIds] = React.useState<ReadonlySet<string>>(new Set())
   const [churchResponseMode, setChurchResponseMode] = React.useState<'approve' | 'decline'>()
   const [churchDeclineReason, setChurchDeclineReason] = React.useState('')
   const [churchResponseError, setChurchResponseError] = React.useState('')
@@ -574,10 +594,20 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
     setFinalMenuCorrectionNote('')
     setFinalMenuResponseError('')
     setDismissedTastingPrompts(new Set())
+    setExpandedServiceIds(new Set())
     setChurchResponseMode(undefined)
     setChurchDeclineReason('')
     setChurchResponseError('')
   }, [booking?.churchArrangement?.activeProposalId, booking?.date, booking?.id, booking?.requestedTime])
+
+  const toggleServiceDetails = (bookingId: string) => {
+    setExpandedServiceIds((current) => {
+      const next = new Set(current)
+      if (next.has(bookingId)) next.delete(bookingId)
+      else next.add(bookingId)
+      return next
+    })
+  }
 
   const closeChurchResponse = () => {
     if (isSavingChurchResponse) return
@@ -1110,9 +1140,58 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
             <Text style={styles.cardTitle}>Booked Services</Text>
             {bookedServices.map((service) => {
               const canMessageProvider = service.status === 'confirmed' || service.status === 'completed'
+              const isExpanded = expandedServiceIds.has(service.bookingId)
 
               return (
-                <View key={service.bookingId} style={styles.serviceCard}>
+                <View key={service.bookingId} style={[styles.serviceCard, styles.serviceAccordionCard]}>
+                <Pressable
+                  accessibilityLabel={`${isExpanded ? 'Collapse' : 'Expand'} ${service.serviceName} booking details`}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: isExpanded }}
+                  onPress={() => toggleServiceDetails(service.bookingId)}
+                  style={({ pressed }) => [
+                    styles.serviceAccordionHeader,
+                    pressed && styles.serviceAccordionHeaderPressed,
+                  ]}
+                >
+                  {service.image ? (
+                    <Image
+                      accessibilityLabel={service.serviceName}
+                      resizeMode="cover"
+                      source={{ uri: service.image }}
+                      style={styles.serviceAccordionImage}
+                    />
+                  ) : (
+                    <View style={[styles.serviceAccordionImage, styles.eventImagePlaceholder]}>
+                      <Text style={styles.serviceAccordionImageText}>{service.serviceName.charAt(0)}</Text>
+                    </View>
+                  )}
+                  <View style={styles.serviceAccordionCopy}>
+                    <Text numberOfLines={1} style={styles.serviceName}>{service.serviceName}</Text>
+                    <Text numberOfLines={1} style={styles.serviceAccordionMeta}>
+                      {service.category} · {service.providerName}
+                    </Text>
+                  </View>
+                  <View style={styles.serviceAccordionAside}>
+                    <View
+                      style={[
+                        styles.serviceStatus,
+                        service.status === 'confirmed' && styles.serviceStatusConfirmed,
+                        (service.status === 'declined' || service.status === 'cancelled') &&
+                          styles.serviceStatusDeclined,
+                      ]}
+                    >
+                      <Text style={styles.serviceStatusText}>{bookedServiceStatusLabel(service.status)}</Text>
+                    </View>
+                    <MaterialIcons
+                      color={palette.muted}
+                      name={isExpanded ? 'expand-less' : 'expand-more'}
+                      size={22}
+                    />
+                  </View>
+                </Pressable>
+                {isExpanded ? (
+                  <View style={styles.serviceExpandedContent}>
                 {service.image ? (
                   <Image
                     accessibilityLabel={service.serviceName}
@@ -1164,6 +1243,38 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
                   <Text style={styles.serviceMeta}>
                     {service.category} · {formatPeso(service.amount)}
                   </Text>
+                  <View style={styles.serviceBookingRecord}>
+                    <Text style={styles.legacyBookingNoteLabel}>BOOKING AGREEMENT &amp; SCHEDULE</Text>
+                    <View style={styles.serviceRecordRow}>
+                      <Text style={styles.serviceRecordLabel}>Reference</Text>
+                      <Text style={styles.serviceRecordValue}>{service.bookingId}</Text>
+                    </View>
+                    <View style={styles.serviceRecordRow}>
+                      <Text style={styles.serviceRecordLabel}>Agreement</Text>
+                      <Text style={styles.serviceRecordValue}>{bookingAgreementLabel(service.status)}</Text>
+                    </View>
+                    <View style={styles.serviceRecordRow}>
+                      <Text style={styles.serviceRecordLabel}>Scheduled</Text>
+                      <Text style={styles.serviceRecordValue}>
+                        {formatTastingDate(service.requestedDate ?? booking?.date ?? value.date)} · {formatTastingTime(service.requestedTime ?? booking?.requestedTime ?? value.time)}
+                      </Text>
+                    </View>
+                  </View>
+                  {service.packageName || service.packageDescription || service.packageInclusions?.length ? (
+                    <View style={styles.servicePackageCard}>
+                      <Text style={styles.legacyBookingNoteLabel}>SELECTED PACKAGE</Text>
+                      {service.packageName ? <Text style={styles.servicePackageName}>{service.packageName}</Text> : null}
+                      {service.packageDescription ? (
+                        <Text style={styles.servicePackageDescription}>{service.packageDescription}</Text>
+                      ) : null}
+                      {service.packageInclusions?.map((inclusion, inclusionIndex) => (
+                        <View key={`${service.bookingId}-package-${inclusionIndex}`} style={styles.servicePackageInclusion}>
+                          <MaterialIcons color={palette.positive} name="check-circle" size={15} />
+                          <Text style={styles.servicePackageInclusionText}>{inclusion}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
                   {service.isVenueCateringPackage ? (
                     <Text style={styles.combinedPackageMeta}>
                       Venue + Catering package · Catering is included in this one booking.
@@ -1472,6 +1583,8 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
                     </View>
                   ) : null}
                 </View>
+                  </View>
+                ) : null}
                 </View>
               )
             })}
@@ -1594,6 +1707,13 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
             <Text style={styles.paymentNotice}>{paymentBlockedMessage}</Text>
           )}
         </View>
+
+        {paymentVerified && onViewReceipt ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="View verified payment receipt" onPress={onViewReceipt} style={({ pressed }) => [styles.receiptButton, pressed && styles.pressed]}>
+            <MaterialIcons color={palette.burgundy} name="receipt-long" size={20} />
+            <Text style={styles.receiptButtonText}>View Receipt</Text>
+          </Pressable>
+        ) : null}
 
         {isCompleted && booking?.hasFeedback ? (
           <View style={styles.actions}>
@@ -2209,11 +2329,14 @@ const palette = {
   card: '#EEEEEE',
   muted: '#5E5E5E',
   error: '#B3261E',
+  positive: '#145133',
   surface: '#FFFFFF',
   text: '#1A1C1C',
 } as const
 
 const styles = StyleSheet.create({
+  receiptButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: '#6B1E2E', borderRadius: 24, paddingHorizontal: 16, marginVertical: 12 },
+  receiptButtonText: { color: '#6B1E2E', fontSize: 14, fontWeight: '700' },
   screen: { flex: 1, backgroundColor: palette.background },
   topAppBar: {
     zIndex: 50,
@@ -2428,6 +2551,40 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     padding: 12,
   },
+  serviceAccordionCard: {
+    overflow: 'hidden',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 0,
+    padding: 0,
+  },
+  serviceAccordionHeader: {
+    minHeight: 68,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 11,
+  },
+  serviceAccordionHeaderPressed: { backgroundColor: '#F7F1F2' },
+  serviceAccordionImage: {
+    width: 44,
+    height: 44,
+    flexShrink: 0,
+    borderRadius: 9,
+    backgroundColor: palette.card,
+  },
+  serviceAccordionImageText: { color: palette.burgundy, fontSize: 17, fontWeight: '800' },
+  serviceAccordionCopy: { minWidth: 0, flex: 1 },
+  serviceAccordionMeta: { color: palette.muted, fontSize: 11, lineHeight: 16, marginTop: 2 },
+  serviceAccordionAside: { flexShrink: 0, alignItems: 'flex-end', gap: 3 },
+  serviceExpandedContent: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    borderTopWidth: 1,
+    borderTopColor: palette.border,
+    padding: 12,
+  },
   serviceImage: {
     width: 56,
     height: 56,
@@ -2454,6 +2611,15 @@ const styles = StyleSheet.create({
   serviceMessageButtonPressed: { opacity: 0.82, transform: [{ scale: 0.96 }] },
   serviceMeta: { color: palette.burgundy, fontSize: 13, lineHeight: 19, fontWeight: '600', marginTop: 3 },
   combinedPackageMeta: { color: palette.muted, fontSize: 12, lineHeight: 17, fontWeight: '600', marginTop: 3 },
+  serviceBookingRecord: { gap: 6, borderRadius: 9, backgroundColor: '#F7F1F2', marginTop: 11, padding: 11 },
+  serviceRecordRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+  serviceRecordLabel: { color: palette.muted, fontSize: 10, lineHeight: 15, fontWeight: '600' },
+  serviceRecordValue: { minWidth: 0, flex: 1, color: palette.text, fontSize: 10, lineHeight: 15, fontWeight: '700', textAlign: 'right' },
+  servicePackageCard: { gap: 5, borderWidth: 1, borderColor: '#E5D9DC', borderRadius: 9, marginTop: 10, padding: 11 },
+  servicePackageName: { color: palette.text, fontSize: 13, lineHeight: 18, fontWeight: '700' },
+  servicePackageDescription: { color: palette.muted, fontSize: 11, lineHeight: 16 },
+  servicePackageInclusion: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
+  servicePackageInclusionText: { minWidth: 0, flex: 1, color: palette.text, fontSize: 10, lineHeight: 15 },
   servicePaymentSummary: { gap: 5, borderTopWidth: 1, borderTopColor: palette.border, marginTop: 10, paddingTop: 9 },
   servicePaymentRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   servicePaymentLabel: { flex: 1, color: palette.muted, fontSize: 9, lineHeight: 13, fontWeight: '700', letterSpacing: 0.25 },

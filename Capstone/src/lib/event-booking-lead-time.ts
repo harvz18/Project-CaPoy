@@ -46,6 +46,12 @@ export const minimumEventBookingDate = (now = new Date()) => {
   return date
 }
 
+export const providerBookingToday = (now = new Date()) => {
+  const today = minimumEventBookingDate(now)
+  today.setDate(today.getDate() - EVENT_BOOKING_MINIMUM_LEAD_DAYS)
+  return today
+}
+
 export const isEventDateBookable = (value: string | Date | undefined, now = new Date()) => {
   const candidate = calendarDateFromValue(value)
   return Boolean(candidate && asLocalCalendarDate(candidate) >= minimumEventBookingDate(now))

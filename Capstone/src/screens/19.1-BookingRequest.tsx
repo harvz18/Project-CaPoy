@@ -2,14 +2,20 @@ import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import React from 'react'
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
+  KeyboardAvoidingView,
   Modal,
   Pressable,
+  Platform,
   ScrollView,
   StyleSheet,
   TextInput,
   useWindowDimensions,
   View,
 } from 'react-native'
+import { BlurTargetView, BlurView } from 'expo-blur'
+import { colors, workspace, workspaceStatus } from '../theme/tokens'
 import { Text } from '../components/AppText'
 import { VenueBookingSummary } from '../components/VenueBookingSummary'
 import { PhotoVideoPreEventPlanCard } from '../components/PhotoVideoPreEventPlanCard'
@@ -17,6 +23,8 @@ import { PhotoVideoEventDayCard } from '../components/PhotoVideoEventDayCard'
 import { PhotoVideoDeliverablesCard } from '../components/PhotoVideoDeliverablesCard'
 import type { PhotoVideoPreEventPlan } from '../lib/photo-video-pre-event'
 import { canOpenEventLocation, openEventLocation } from '../lib/event-location'
+import { providerBookingToday } from '../lib/event-booking-lead-time'
+import { providerBookingNextStep } from '../lib/provider-booking-next-step'
 import type { MerchantBookedService, MerchantBookingRequest } from './19-BookingRequest'
 
 export interface MerchantBookingRequestDetails {
@@ -70,6 +78,7 @@ interface BookingRequestDetailsScreenProps {
   onAccept?: (value: BookingRequestDecisionValue) => void
   onBack?: () => void
   onCompletionPayment?: (value: ProviderCompletionPaymentValue) => Promise<ProviderCompletionPaymentResult>
+  onCompleteService?: (request: MerchantBookingRequest) => Promise<ProviderCompletionPaymentResult>
   onDecline?: (value: BookingRequestDecisionValue) => void
   onFoodTastingResponse?: (value: ProviderFoodTastingResponseValue) => Promise<ProviderCompletionPaymentResult>
   onSubmitFoodTastingFinalMenu?: (value: ProviderFoodTastingFinalMenuValue) => Promise<ProviderCompletionPaymentResult>
@@ -79,6 +88,7 @@ interface BookingRequestDetailsScreenProps {
   onSavePhotoVideoEventDayUpdate?: (bookingId: string, update: Record<string, unknown>) => Promise<ProviderCompletionPaymentResult>
   onSavePhotoVideoDeliverableUpdate?: (bookingId: string, update: Record<string, unknown>) => Promise<ProviderCompletionPaymentResult>
   processingBookingId?: string
+  providerName?: string
   request?: MerchantBookingRequest
 }
 
@@ -96,7 +106,7 @@ const emptyRequest: MerchantBookingRequest = {
 const formatPrice = (amount: number) =>
   new Intl.NumberFormat('en-PH', {
     currency: 'PHP',
-    maximumFractionDigits: 0,
+    maximumFractionDigits: 2,
     style: 'currency',
   }).format(amount)
 
@@ -155,6 +165,7 @@ const servicesFor = (request: MerchantBookingRequest): MerchantBookedService[] =
         paymentStatus: request.paymentStatus,
         platformFeePaid: request.platformFeePaid,
         initialProviderShare: request.initialProviderShare,
+        initialPaymentVerified: request.initialPaymentVerified,
         remainingServiceBalance: request.remainingServiceBalance,
         mealType: request.mealType,
         outsideFood: request.outsideFood,
@@ -199,6 +210,7 @@ const requestForService = (
   paymentStatus: service.paymentStatus,
   platformFeePaid: service.platformFeePaid,
   initialProviderShare: service.initialProviderShare,
+  initialPaymentVerified: service.initialPaymentVerified,
   remainingServiceBalance: service.remainingServiceBalance,
   mealType: service.mealType,
   outsideFood: service.outsideFood,
@@ -219,8 +231,7 @@ const hasEventDateArrived = (value: string) => {
     ? new Date(`${value}T00:00:00`)
     : new Date(value)
   if (Number.isNaN(date.getTime())) return false
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  const today = providerBookingToday()
   return date <= today
 }
 
@@ -245,6 +256,7 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
   onAccept,
   onBack,
   onCompletionPayment,
+  onCompleteService,
   onDecline,
   onFoodTastingResponse,
   onSubmitFoodTastingFinalMenu,
@@ -254,6 +266,7 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
   onSavePhotoVideoEventDayUpdate,
   onSavePhotoVideoDeliverableUpdate,
   processingBookingId,
+  providerName = 'Your business',
   request = emptyRequest,
 }) => {
   const { width } = useWindowDimensions()
@@ -266,6 +279,10 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
   const [completionError, setCompletionError] = React.useState('')
   const [completionRequestKey, setCompletionRequestKey] = React.useState('')
   const [isSavingCompletion, setIsSavingCompletion] = React.useState(false)
+  const [completionClosing, setCompletionClosing] = React.useState(false)
+  const completionClosingRef = React.useRef(false)
+  const completionScale = React.useRef(new Animated.Value(0.82)).current
+  const completionBlurTarget = React.useRef<React.ComponentRef<typeof View>>(null)
   const [tastingService, setTastingService] = React.useState<MerchantBookedService>()
   const [tastingAction, setTastingAction] = React.useState<ProviderFoodTastingResponseValue['action']>()
   const [tastingDate, setTastingDate] = React.useState('')
@@ -277,6 +294,7 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
   const [finalMenuItemIds, setFinalMenuItemIds] = React.useState<string[]>([])
   const [finalMenuError, setFinalMenuError] = React.useState('')
   const [isSavingFinalMenu, setIsSavingFinalMenu] = React.useState(false)
+  const [expandedServiceIds, setExpandedServiceIds] = React.useState<ReadonlySet<string>>(new Set())
   const venue =
     details?.venue ||
     [request.venue, request.location].filter(Boolean).join(', ') ||
@@ -286,6 +304,30 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
   const requestedTime = request.requestedTime || details?.requestedTime
   const total = services.reduce((sum, service) => sum + service.amount, 0)
   const eventDateHasArrived = hasEventDateArrived(request.eventDate)
+
+  React.useEffect(() => {
+    setExpandedServiceIds(new Set())
+  }, [request.id])
+
+  React.useEffect(() => {
+    if (!completionService) return undefined
+    completionScale.setValue(0.82)
+    const animation = Animated.sequence([
+      Animated.timing(completionScale, { toValue: 1.045, duration: 180, useNativeDriver: true }),
+      Animated.spring(completionScale, { toValue: 1, friction: 5, tension: 140, useNativeDriver: true }),
+    ])
+    animation.start()
+    return () => { animation.stop(); completionScale.stopAnimation() }
+  }, [completionScale, completionService])
+
+  const toggleServiceDetails = (serviceId: string) => {
+    setExpandedServiceIds((current) => {
+      const next = new Set(current)
+      if (next.has(serviceId)) next.delete(serviceId)
+      else next.add(serviceId)
+      return next
+    })
+  }
 
   const decide = (service: MerchantBookedService, decision: BookingRequestDecision) => {
     const value: BookingRequestDecisionValue = {
@@ -298,6 +340,8 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
   }
 
   const openCompletionPayment = (service: MerchantBookedService) => {
+    completionClosingRef.current = false
+    setCompletionClosing(false)
     setCompletionService(service)
     setCompletionAmount(String(Math.max(0, service.remainingServiceBalance ?? 0)))
     setCompletionNote('')
@@ -305,40 +349,51 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
     setCompletionRequestKey(newConfirmationRequestKey())
   }
 
-  const closeCompletionPayment = () => {
-    if (isSavingCompletion) return
-    setCompletionService(undefined)
-    setCompletionError('')
+  const closeCompletionPayment = (force = false) => {
+    if ((!force && isSavingCompletion) || completionClosingRef.current) return
+    completionClosingRef.current = true
+    setCompletionClosing(true)
+    completionScale.stopAnimation()
+    Animated.sequence([
+      Animated.timing(completionScale, { toValue: 1.035, duration: 80, useNativeDriver: true }),
+      Animated.timing(completionScale, { toValue: 0.82, duration: 160, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+    ]).start(({ finished }) => {
+      if (finished) { setCompletionService(undefined); setCompletionError(''); setCompletionClosing(false) }
+    })
   }
 
   const submitCompletionPayment = async (type: ProviderCompletionPaymentValue['type']) => {
-    if (!completionService || !onCompletionPayment || isSavingCompletion) return
+    if (!completionService || !onCompletionPayment || isSavingCompletion || completionClosingRef.current) return
     const completionRequest = requestForService(request, completionService)
     const remaining = Math.max(0, completionService.remainingServiceBalance ?? 0)
     const amount = paymentAmountFrom(completionAmount)
 
-    if (type === 'confirmPayment' && (amount <= 0 || amount > remaining)) {
-      setCompletionError(`Enter an amount from ${formatPrice(1)} to ${formatPrice(remaining)}.`)
+    const balanceCleared = completionService.remainingServiceBalance === 0 && completionService.completionPaymentStatus === 'fully_confirmed'
+    if (type === 'confirmPayment' && !balanceCleared && (amount <= 0 || amount > remaining)) {
+      setCompletionError(`Enter an amount from ${formatPrice(0.01)} to ${formatPrice(remaining)}.`)
       return
     }
 
     setIsSavingCompletion(true)
     setCompletionError('')
-    const result = await onCompletionPayment({
-      amount: type === 'confirmPayment' ? amount : undefined,
-      note: completionNote,
-      request: completionRequest,
-      requestKey: type === 'confirmPayment' ? completionRequestKey : undefined,
-      type,
-    })
-    setIsSavingCompletion(false)
-
-    if (!result.ok) {
-      setCompletionError(result.message ?? 'Unable to update the payment confirmation.')
-      return
-    }
-
-    setCompletionService(undefined)
+    try {
+      const result = balanceCleared && type === 'confirmPayment' && onCompleteService
+        ? await onCompleteService(completionRequest)
+        : await onCompletionPayment({
+          amount: type === 'confirmPayment' ? amount : undefined,
+          note: completionNote,
+          request: completionRequest,
+          requestKey: type === 'confirmPayment' ? completionRequestKey : undefined,
+          type,
+        })
+      if (!result.ok) {
+        setCompletionError(result.message ?? 'Unable to update the payment confirmation.')
+        return
+      }
+      closeCompletionPayment(true)
+    } catch {
+      setCompletionError('Unable to update the service. Please try again.')
+    } finally { setIsSavingCompletion(false) }
   }
 
   const openFoodTastingResponse = (
@@ -430,6 +485,7 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
 
   return (
     <View style={styles.screen}>
+      <BlurTargetView ref={completionBlurTarget} style={styles.screen}>
       <View style={styles.topAppBar}>
         <View style={[styles.topAppBarContent, isWide && styles.wideHorizontalPadding]}>
           <Pressable
@@ -513,13 +569,23 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
             const isProcessing = Boolean(processingBookingId) || Boolean(completingBookingId)
             const isNew = service.status === 'new'
             const isConfirmed = service.status === 'confirmed'
+            const isExpanded = expandedServiceIds.has(service.id)
             const foodTastingPricePending = Boolean(
               service.foodTastingWorkflow && service.foodTastingWorkflow.status !== 'finalized'
             )
 
             return (
               <View key={service.id} style={styles.serviceCard}>
-                <View style={styles.serviceCardHeader}>
+                <Pressable
+                  accessibilityLabel={`${isExpanded ? 'Collapse' : 'Expand'} ${service.serviceName} booking details`}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: isExpanded }}
+                  onPress={() => toggleServiceDetails(service.id)}
+                  style={({ pressed }) => [
+                    styles.serviceCardHeader,
+                    pressed && styles.serviceCardHeaderPressed,
+                  ]}
+                >
                   <View style={styles.serviceNumber}>
                     <Text style={styles.serviceNumberText}>{index + 1}</Text>
                   </View>
@@ -528,14 +594,9 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
                       {(service.serviceCategory || 'Booked service').toUpperCase()}
                     </Text>
                     <Text style={styles.serviceName}>{service.serviceName}</Text>
-                    {service.packageName !== service.serviceName ? (
-                      <Text style={styles.packageName}>{service.packageName}</Text>
-                    ) : null}
+                    <Text numberOfLines={1} style={styles.serviceProviderName}>{providerName}</Text>
                   </View>
                   <View style={styles.serviceAside}>
-                    <Text style={styles.servicePrice}>
-                      {foodTastingPricePending ? 'Final price pending' : formatPrice(service.amount)}
-                    </Text>
                     <View
                       style={[
                         styles.statusBadge,
@@ -555,9 +616,78 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
                         {statusLabels[service.status]}
                       </Text>
                     </View>
+                    <MaterialIcons
+                      color={palette.secondary}
+                      name={isExpanded ? 'expand-less' : 'expand-more'}
+                      size={22}
+                    />
                   </View>
+                </Pressable>
+
+                <View style={styles.nextStepSection}>
+                  <Text style={styles.nextStepLabel}>NEXT STEP · {statusLabels[service.status].toUpperCase()}</Text>
+                  <Text style={styles.nextStepText}>{providerBookingNextStep({
+                    status: service.status,
+                    eventDateHasArrived,
+                    initialPaymentVerified: service.initialPaymentVerified,
+                    remainingBalance: service.remainingServiceBalance,
+                    tastingStatus: service.foodTastingWorkflow?.status,
+                  })}</Text>
+                  {isConfirmed && service.initialPaymentVerified && typeof service.remainingServiceBalance === 'number' ? (
+                    <Text style={styles.nextStepText}>Remaining direct balance: {formatPrice(service.remainingServiceBalance)}</Text>
+                  ) : null}
+                  {isNew || isConfirmed ? <Text style={styles.contractPrerequisite}>Contract review and signing are required before confirmation. This step is not available or enforced yet.</Text> : null}
+                  {isConfirmed && service.foodTastingWorkflow && ['scheduled', 'completed', 'final_menu_pending'].includes(service.foodTastingWorkflow.status) ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Finalize menu for ${service.serviceName}`} disabled={!onSubmitFoodTastingFinalMenu || isProcessing} onPress={() => openFinalMenu(service)} style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed, (!onSubmitFoodTastingFinalMenu || isProcessing) && styles.disabled]}><Text style={styles.secondaryButtonText}>Review and finalize menu</Text></Pressable>
+                  ) : null}
+                  {isConfirmed && service.foodTastingWorkflow?.attendanceStatus === 'no_response' ? (
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Message ${request.clientName} about food tasting`} disabled={!onMessageClient || isProcessing} onPress={() => onMessageClient?.(requestForService(request, service))} style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed, (!onMessageClient || isProcessing) && styles.disabled]}><Text style={styles.secondaryButtonText}>Message client</Text></Pressable>
+                  ) : null}
+                  {isNew ? <View style={styles.actionSection}>
+                    <Text style={styles.miniLabel}>RESPONSE NOTE (OPTIONAL)</Text>
+                    <TextInput accessibilityLabel={`Response note for ${service.serviceName}`} maxLength={300} multiline onChangeText={(note) => setProviderNotes((current) => ({ ...current, [service.id]: note }))} placeholder="Add a short confirmation or next step..." placeholderTextColor={palette.placeholder} style={styles.responseInput} textAlignVertical="top" value={providerNotes[service.id] ?? ''} />
+                    <View style={styles.actionRow}>
+                      <Pressable accessibilityLabel={`Decline ${service.serviceName}`} disabled={isProcessing} onPress={() => decide(service, 'declined')} style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed, isProcessing && styles.disabled]}><Text style={styles.secondaryButtonText}>Decline service</Text></Pressable>
+                      <Pressable accessibilityLabel={`Accept ${service.serviceName}`} disabled={isProcessing} onPress={() => decide(service, 'accepted')} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, isProcessing && styles.disabled]}>{processingBookingId === service.id ? <ActivityIndicator color="#FFFFFF" size="small" /> : null}<Text style={styles.primaryButtonText}>Accept service</Text></Pressable>
+                    </View>
+                  </View> : isConfirmed ? <View style={styles.completionSection}>
+                    <View style={styles.completionCopy}><Text style={styles.completionTitle}>{eventDateHasArrived ? 'Has this service been delivered?' : 'Completion opens on the event date'}</Text><Text style={styles.completionText}>{eventDateHasArrived ? 'Confirm delivery and review the remaining balance.' : `Available on ${formatDate(request.eventDate)}.`}</Text></View>
+                    <Pressable accessibilityLabel={`Mark ${service.serviceName} finished`} disabled={!eventDateHasArrived || isProcessing || !onCompletionPayment} onPress={() => openCompletionPayment(service)} style={({ pressed }) => [styles.finishButton, pressed && styles.pressed, (!eventDateHasArrived || isProcessing || !onCompletionPayment) && styles.disabled]}>{completingBookingId === service.id ? <ActivityIndicator color="#FFFFFF" size="small" /> : <MaterialIcons color="#FFFFFF" name="done" size={17} />}<Text style={styles.finishButtonText}>Mark finished</Text></Pressable>
+                  </View> : null}
                 </View>
 
+                {isExpanded ? (
+                <View style={styles.serviceCardBody}>
+                <View style={styles.packageSummaryRow}>
+                  <View style={styles.serviceHeadingCopy}>
+                    <Text style={styles.miniLabel}>PACKAGE / SERVICE</Text>
+                    <Text style={styles.packageName}>{service.packageName}</Text>
+                  </View>
+                  <Text style={styles.servicePrice}>
+                    {foodTastingPricePending ? 'Final price pending' : formatPrice(service.amount)}
+                  </Text>
+                </View>
+                <View style={styles.bookingRecordCard}>
+                  <Text style={styles.miniLabel}>BOOKING RECORD &amp; SCHEDULE</Text>
+                  <View style={styles.bookingRecordRow}>
+                    <Text style={styles.bookingRecordLabel}>Reference</Text>
+                    <Text style={styles.bookingRecordValue}>{service.id}</Text>
+                  </View>
+                  <View style={styles.bookingRecordRow}>
+                    <Text style={styles.bookingRecordLabel}>Provider</Text>
+                    <Text style={styles.bookingRecordValue}>{providerName}</Text>
+                  </View>
+                  <View style={styles.bookingRecordRow}>
+                    <Text style={styles.bookingRecordLabel}>Booking status</Text>
+                    <Text style={styles.bookingRecordValue}>{statusLabels[service.status]}</Text>
+                  </View>
+                  <View style={styles.bookingRecordRow}>
+                    <Text style={styles.bookingRecordLabel}>Schedule</Text>
+                    <Text style={styles.bookingRecordValue}>
+                      {formatDate(request.eventDate)} · {formatTime(service.requestedTime || requestedTime)}
+                    </Text>
+                  </View>
+                </View>
                 {service.packageDescription ? (
                   <Text style={styles.packageDescription}>{service.packageDescription}</Text>
                 ) : null}
@@ -573,7 +703,7 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
                         <Text style={styles.miniLabel}>PAYMENT &amp; YOUR SERVICE BALANCE</Text>
                         <Text style={styles.paymentStatus}>{service.paymentStatus}</Text>
                       </View>
-                      <MaterialIcons color={palette.success} name="verified" size={20} />
+                      <MaterialIcons color={service.initialPaymentVerified ? palette.success : palette.secondary} name={service.initialPaymentVerified ? 'verified' : 'info-outline'} size={20} />
                     </View>
                     <View style={styles.paymentGrid}>
                       <PaymentAmount label="YOUR SERVICE PRICE" value={service.amount} />
@@ -607,7 +737,7 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
                             ? 'A partial external payment is recorded. Confirm the balance still outstanding before completion.'
                             : isConfirmed
                               ? 'Your initial share is recorded. Confirm any remaining direct payment after service delivery.'
-                        : 'Accept this service to credit your initial share. The remaining service balance becomes due after event completion.'}
+                        : 'The initial share is credited only after a payment is recorded. Check the payment status before relying on this balance.'}
                     </Text>
                   </View>
                 ) : null}
@@ -880,103 +1010,14 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
                   )}
                 </View>
 
-                {isNew ? (
-                  <View style={styles.actionSection}>
-                    <Text style={styles.miniLabel}>RESPONSE NOTE (OPTIONAL)</Text>
-                    <TextInput
-                      accessibilityLabel={`Response note for ${service.serviceName}`}
-                      maxLength={300}
-                      multiline
-                      onChangeText={(note) =>
-                        setProviderNotes((current) => ({ ...current, [service.id]: note }))
-                      }
-                      placeholder="Add a short confirmation or next step..."
-                      placeholderTextColor={palette.placeholder}
-                      style={styles.responseInput}
-                      textAlignVertical="top"
-                      value={providerNotes[service.id] ?? ''}
-                    />
-                    <View style={styles.actionRow}>
-                      <Pressable
-                        accessibilityLabel={`Decline ${service.serviceName}`}
-                        disabled={isProcessing}
-                        onPress={() => decide(service, 'declined')}
-                        style={({ pressed }) => [
-                          styles.secondaryButton,
-                          pressed && styles.pressed,
-                          isProcessing && styles.disabled,
-                        ]}
-                      >
-                        <Text style={styles.secondaryButtonText}>Decline service</Text>
-                      </Pressable>
-                      <Pressable
-                        accessibilityLabel={`Accept ${service.serviceName}`}
-                        disabled={isProcessing}
-                        onPress={() => decide(service, 'accepted')}
-                        style={({ pressed }) => [
-                          styles.primaryButton,
-                          pressed && styles.pressed,
-                          isProcessing && styles.disabled,
-                        ]}
-                      >
-                        {processingBookingId === service.id ? (
-                          <ActivityIndicator color="#FFFFFF" size="small" />
-                        ) : null}
-                        <Text style={styles.primaryButtonText}>Accept service</Text>
-                      </Pressable>
-                    </View>
-                  </View>
-                ) : isConfirmed ? (
-                  <View style={styles.completionSection}>
-                    <View style={styles.completionCopy}>
-                      <Text style={styles.completionTitle}>
-                        {eventDateHasArrived
-                          ? 'Has this service been delivered?'
-                          : 'Completion opens on the event date'}
-                      </Text>
-                      <Text style={styles.completionText}>
-                        {eventDateHasArrived
-                          ? 'Mark only this service as finished after delivery.'
-                          : `Available on ${formatDate(request.eventDate)}.`}
-                      </Text>
-                    </View>
-                    <Pressable
-                      accessibilityLabel={`Mark ${service.serviceName} finished`}
-                      disabled={!eventDateHasArrived || isProcessing || !onCompletionPayment}
-                      onPress={() => openCompletionPayment(service)}
-                      style={({ pressed }) => [
-                        styles.finishButton,
-                        pressed && styles.pressed,
-                        (!eventDateHasArrived || isProcessing || !onCompletionPayment) && styles.disabled,
-                      ]}
-                    >
-                      {completingBookingId === service.id ? (
-                        <ActivityIndicator color="#FFFFFF" size="small" />
-                      ) : (
-                        <MaterialIcons color="#FFFFFF" name="done" size={17} />
-                      )}
-                      <Text style={styles.finishButtonText}>Mark finished</Text>
-                    </Pressable>
-                  </View>
-                ) : (
-                  <View style={styles.closedNotice}>
-                    <MaterialIcons
-                      color={service.status === 'completed' ? palette.success : palette.secondary}
-                      name={service.status === 'completed' ? 'task-alt' : 'info-outline'}
-                      size={18}
-                    />
-                    <Text style={styles.closedNoticeText}>
-                      {service.status === 'completed'
-                        ? 'This service has been marked as delivered.'
-                        : 'This service request was declined.'}
-                    </Text>
-                  </View>
-                )}
+                </View>
+                ) : null}
               </View>
             )
           })}
         </View>
       </ScrollView>
+      </BlurTargetView>
       <Modal
         animationType="fade"
         onRequestClose={closeFinalMenu}
@@ -1116,13 +1157,19 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
       </Modal>
 
       <Modal
-        animationType="fade"
-        onRequestClose={closeCompletionPayment}
+        animationType="none"
+        onRequestClose={() => closeCompletionPayment()}
         transparent
         visible={Boolean(completionService)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.completionModal}>
+        <View pointerEvents={completionClosing ? 'none' : 'auto'} style={styles.completionOverlay}>
+          <BlurView blurTarget={completionBlurTarget} blurMethod="dimezisBlurViewSdk31Plus" blurReductionFactor={1} intensity={42} tint="dark" style={StyleSheet.absoluteFill}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close completion confirmation" disabled={isSavingCompletion} onPress={() => closeCompletionPayment()} style={StyleSheet.absoluteFill} />
+          </BlurView>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none" style={styles.completionKeyboard}>
+          <Animated.View accessibilityViewIsModal style={[styles.completionModal, styles.completionSurface, { opacity: completionScale.interpolate({ inputRange: [0.82, 1], outputRange: [0, 1], extrapolate: 'clamp' }), transform: [{ scale: completionScale }] }]}>
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close completion confirmation" disabled={isSavingCompletion} onPress={() => closeCompletionPayment()} style={styles.completionClose}><MaterialIcons color={colors.closeIcon} name="close" size={22} /></Pressable>
             <Text style={styles.completionModalTitle}>Complete This Service?</Text>
             <Text style={styles.completionModalServiceName}>
               {completionService?.serviceName ?? completionService?.packageName}
@@ -1143,6 +1190,9 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
                 value={completionService?.remainingServiceBalance ?? 0}
               />
             </View>
+            {completionService?.remainingServiceBalance === 0 && completionService?.completionPaymentStatus === 'fully_confirmed' ? (
+              <Text style={styles.completionModalNotice}>The balance is already recorded. Confirm that this service has been delivered to mark it finished.</Text>
+            ) : <>
             <Text style={styles.completionModalNotice}>
               Confirming a payment records the amount your client paid directly to you. It is provider-confirmed and is not a verified PayMongo transaction.
             </Text>
@@ -1169,12 +1219,13 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
               textAlignVertical="top"
               value={completionNote}
             />
+            </>}
             {completionError ? <Text style={styles.completionError}>{completionError}</Text> : null}
             <View style={styles.completionModalActions}>
               <Pressable
                 accessibilityLabel="Cancel payment confirmation"
                 disabled={isSavingCompletion}
-                onPress={closeCompletionPayment}
+                onPress={() => closeCompletionPayment()}
                 style={({ pressed }) => [
                   styles.completionCancelButton,
                   pressed && styles.pressed,
@@ -1183,7 +1234,7 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
               >
                 <Text style={styles.completionCancelButtonText}>Cancel</Text>
               </Pressable>
-              <Pressable
+              {!(completionService?.remainingServiceBalance === 0 && completionService?.completionPaymentStatus === 'fully_confirmed') ? <Pressable
                 accessibilityLabel="Keep the service open while payment is outstanding"
                 disabled={isSavingCompletion}
                 onPress={() => void submitCompletionPayment('notYet')}
@@ -1194,10 +1245,10 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
                 ]}
               >
                 <Text style={styles.completionNotYetButtonText}>Not Yet</Text>
-              </Pressable>
+              </Pressable> : null}
               <Pressable
-                accessibilityLabel="Confirm external payment received"
-                disabled={isSavingCompletion}
+                accessibilityLabel={completionService?.remainingServiceBalance === 0 && completionService?.completionPaymentStatus === 'fully_confirmed' ? 'Confirm service finished' : 'Confirm external payment received'}
+                disabled={isSavingCompletion || (completionService?.remainingServiceBalance === 0 && completionService?.completionPaymentStatus === 'fully_confirmed' && !onCompleteService)}
                 onPress={() => void submitCompletionPayment('confirmPayment')}
                 style={({ pressed }) => [
                   styles.completionConfirmButton,
@@ -1206,10 +1257,12 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
                 ]}
               >
                 {isSavingCompletion ? <ActivityIndicator color="#FFFFFF" size="small" /> : null}
-                <Text style={styles.completionConfirmButtonText}>Confirm payment received</Text>
+                <Text style={styles.completionConfirmButtonText}>{completionService?.remainingServiceBalance === 0 && completionService?.completionPaymentStatus === 'fully_confirmed' ? 'Mark service finished' : 'Confirm payment received'}</Text>
               </Pressable>
             </View>
-          </View>
+          </ScrollView>
+          </Animated.View>
+          </KeyboardAvoidingView>
         </View>
       </Modal>
     </View>
@@ -1263,17 +1316,17 @@ const foodTastingStatusLabel = (status: string) => ({
 }[status] ?? 'Scheduled')
 
 const palette = {
-  background: '#FAF9F9',
+  background: workspace.background,
   border: '#E3DEDD',
-  cancelled: '#93000A',
-  cancelledSoft: '#FFDAD6',
-  completedSoft: '#E7F3EB',
+  cancelled: workspaceStatus.cancelled.text,
+  cancelledSoft: workspaceStatus.cancelled.background,
+  completedSoft: workspaceStatus.completed.background,
   placeholder: '#9C9695',
   primary: '#4E061A',
   primaryContainer: '#6B1E2E',
   primarySoft: '#F5EDEF',
   secondary: '#655E5D',
-  success: '#16603D',
+  success: workspaceStatus.completed.text,
   surface: '#FFFFFF',
   surfaceLow: '#F5F3F3',
   text: '#201B1B',
@@ -1318,23 +1371,35 @@ const styles = StyleSheet.create({
   sectionTitle: { color: palette.text, fontSize: 19, lineHeight: 25, fontWeight: '700', marginTop: 2 },
   countBadge: { minWidth: 26, height: 26, alignItems: 'center', justifyContent: 'center', borderRadius: 13, backgroundColor: palette.primaryContainer },
   countBadgeText: { color: '#FFFFFF', fontSize: 12, lineHeight: 16, fontWeight: '700' },
-  serviceList: { gap: 16 },
-  serviceCard: { borderWidth: 1, borderColor: palette.border, borderRadius: 12, backgroundColor: palette.surface, padding: 16 },
-  serviceCardHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  serviceList: { gap: 10 },
+  nextStepSection: { borderTopWidth: 1, borderTopColor: palette.border, paddingHorizontal: 13, paddingBottom: 13, paddingTop: 10, gap: 5 },
+  nextStepLabel: { color: palette.primaryContainer, fontSize: 12, lineHeight: 16, fontWeight: '800' },
+  nextStepText: { color: palette.text, fontSize: 13, lineHeight: 19 },
+  contractPrerequisite: { color: palette.secondary, fontSize: 12, lineHeight: 17, marginTop: 4 },
+  serviceCard: { overflow: 'hidden', borderWidth: 1, borderColor: palette.border, borderRadius: 12, backgroundColor: palette.surface },
+  serviceCardHeader: { minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13 },
+  serviceCardHeaderPressed: { backgroundColor: palette.surfaceLow },
+  serviceCardBody: { borderTopWidth: 1, borderTopColor: palette.border, padding: 16 },
   serviceNumber: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 14, backgroundColor: palette.primaryContainer },
   serviceNumberText: { color: '#FFFFFF', fontSize: 12, lineHeight: 16, fontWeight: '700' },
   serviceHeadingCopy: { minWidth: 0, flex: 1 },
   serviceCategory: { color: palette.primaryContainer, fontSize: 12, lineHeight: 16, fontWeight: '700', letterSpacing: 0.7 },
   serviceName: { color: palette.text, fontSize: 16, lineHeight: 21, fontWeight: '700', marginTop: 2 },
+  serviceProviderName: { color: palette.secondary, fontSize: 11, lineHeight: 15, marginTop: 2 },
   packageName: { color: palette.secondary, fontSize: 12, lineHeight: 16, marginTop: 2 },
   serviceAside: { alignItems: 'flex-end', gap: 5 },
   servicePrice: { color: palette.primaryContainer, fontSize: 14, lineHeight: 19, fontWeight: '700' },
-  statusBadge: { borderRadius: 999, backgroundColor: palette.primarySoft, paddingHorizontal: 8, paddingVertical: 4 },
-  statusConfirmed: { backgroundColor: palette.primarySoft },
+  packageSummaryRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
+  bookingRecordCard: { gap: 6, borderRadius: 9, backgroundColor: palette.surfaceLow, marginTop: 12, padding: 11 },
+  bookingRecordRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
+  bookingRecordLabel: { color: palette.secondary, fontSize: 11, lineHeight: 16, fontWeight: '600' },
+  bookingRecordValue: { minWidth: 0, flex: 1, color: palette.text, fontSize: 11, lineHeight: 16, fontWeight: '700', textAlign: 'right' },
+  statusBadge: { borderRadius: 999, backgroundColor: workspaceStatus.requested.background, paddingHorizontal: 8, paddingVertical: 4 },
+  statusConfirmed: { backgroundColor: workspaceStatus.confirmed.background },
   statusCompleted: { backgroundColor: palette.completedSoft },
   statusCancelled: { backgroundColor: palette.cancelledSoft },
-  statusText: { color: palette.primaryContainer, fontSize: 12, lineHeight: 16, fontWeight: '700' },
-  statusTextConfirmed: { color: palette.primaryContainer },
+  statusText: { color: workspaceStatus.requested.text, fontSize: 12, lineHeight: 16, fontWeight: '700' },
+  statusTextConfirmed: { color: workspaceStatus.confirmed.text },
   statusTextCompleted: { color: palette.success },
   statusTextCancelled: { color: palette.cancelled },
   packageDescription: { color: palette.secondary, fontSize: 12, lineHeight: 17, marginTop: 12 },
@@ -1401,6 +1466,10 @@ const styles = StyleSheet.create({
   finishButtonText: { color: '#FFFFFF', fontSize: 12, lineHeight: 16, fontWeight: '700' },
   modalOverlay: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(32, 27, 27, 0.48)', padding: 20 },
   completionModal: { width: '100%', maxWidth: 520, maxHeight: '94%', borderRadius: 16, backgroundColor: palette.surface, padding: 20 },
+  completionOverlay: { flex: 1, backgroundColor: 'rgba(35, 43, 48, 0.14)' },
+  completionKeyboard: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
+  completionSurface: { backgroundColor: '#E9EDF0', borderWidth: 1, borderColor: 'rgba(255,255,255,0.62)' },
+  completionClose: { width: 44, height: 44, alignSelf: 'flex-end', alignItems: 'center', justifyContent: 'center' },
   tastingResponseModal: { width: '100%', maxWidth: 520, borderRadius: 16, backgroundColor: palette.surface, padding: 20 },
   completionModalTitle: { color: palette.text, fontSize: 21, lineHeight: 27, fontWeight: '700' },
   completionModalServiceName: { color: palette.secondary, fontSize: 13, lineHeight: 19, marginTop: 3 },

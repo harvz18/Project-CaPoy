@@ -4,6 +4,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { BlurTargetView, BlurView } from 'expo-blur'
 import {
+  ActivityIndicator,
   Animated,
   Easing,
   Image,
@@ -34,6 +35,8 @@ import {
   type CatalogCategoryId,
 } from '../lib/catalog'
 import { customerPriceFromProviderPrice } from '../lib/pricing'
+import { compareProviderRecommendationOrder } from '../lib/home-recommendations'
+import { providerCardSummary } from '../lib/provider-card-summary'
 import { calculateCateringPrice, getCateringPricingOptions } from '../lib/service-category-details'
 import type { ReviewedService } from '../lib/reviewed-services'
 import type { AssignedCoordinatorSummary, SelectedSummaryService } from './07-SelectedSummary'
@@ -59,6 +62,7 @@ interface CategoryBrowseScreenProps {
   services?: CatalogService[]
   selectedServiceCount?: number
   selectedServices?: SelectedSummaryService[]
+  reviewingServiceId?: string
   assignedCoordinator?: AssignedCoordinatorSummary
   coordinatorAssignmentStatus?: 'accepted' | 'pending' | 'awaiting_assignment'
   coordinatorPackage?: { id: string; name: string; serviceSubtotal: number }
@@ -77,6 +81,8 @@ interface CategoryBrowseScreenProps {
   remainingBudget?: number
   unallocatedCategoryCount?: number
   planningSelectionsComplete?: boolean
+  isFinishingSelections?: boolean
+  finishSelectionsError?: string
   showSelectionCompletionModal?: boolean
   changeServiceContext?: {
     category: string
@@ -99,7 +105,8 @@ interface CategoryBrowseScreenProps {
   onChangeSearch?: (value: string) => void
   onCategoryBudgetChange?: (amount: number) => Promise<boolean> | boolean
   onChangeService?: (service: SelectedSummaryService) => void
-  onContinueSelectedServices?: () => void
+  onContinueSelectedServices?: () => Promise<boolean>
+  onDoneSelections?: () => Promise<boolean>
   onAddCategory?: (
     category: ServiceCategoryOption
   ) => Promise<boolean> | boolean
@@ -133,7 +140,6 @@ const sortOptions: ReadonlyArray<{ id: CategoryBrowseSort; label: string }> = [
   { id: 'priceHigh', label: 'Price: High to Low' },
 ]
 
-const HIGH_RATING_THRESHOLD = 4
 const completionConfettiPieces = [
   { color: '#6B1E2E', drift: -54, left: 8, rotate: -110 },
   { color: '#D99A44', drift: 42, left: 18, rotate: 96 },
@@ -257,6 +263,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
   services = [],
   selectedServiceCount = 0,
   selectedServices = [],
+  reviewingServiceId,
   assignedCoordinator,
   coordinatorAssignmentStatus,
   coordinatorPackage,
@@ -267,6 +274,8 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
   totalEstimatedCost = 0,
   removingServiceId = '',
   planningSelectionsComplete = false,
+  isFinishingSelections = false,
+  finishSelectionsError = '',
   showSelectionCompletionModal = false,
   changeServiceContext,
   replacementContext,
@@ -280,6 +289,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
   onChangeSearch,
   onChangeService,
   onContinueSelectedServices,
+  onDoneSelections,
   onAddCategory,
   onRemoveCategory,
   onAddService,
@@ -318,6 +328,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
   const [isSortOpen, setIsSortOpen] = React.useState(false)
   const [selectedExploreCategory, setSelectedExploreCategory] = React.useState('All')
   const [activeExploreTab, setActiveExploreTab] = React.useState<'explore' | 'reviewed'>('explore')
+  const [reviewingReplacementId, setReviewingReplacementId] = React.useState('')
   const [cateringWarningAction, setCateringWarningAction] = React.useState<(() => void)>()
   const cateringWarningShownForCategoryRef = React.useRef(false)
   const lastScrollY = React.useRef(0)
@@ -380,15 +391,16 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
     return serviceIds
   }, [selectedServices])
   const isServiceAlreadySelected = React.useCallback((service: CatalogService) => (
-    isPlanningCategoryBrowse
+    !isExploreMode && !replacementContext
     && (
       activeSelectedServiceIds.has(service.id)
+      || Boolean(service.kind === 'coordinator' && assignedCoordinator?.id === service.id)
       || Boolean(
         service.bookingServiceId
         && activeSelectedServiceIds.has(service.bookingServiceId)
       )
     )
-  ), [activeSelectedServiceIds, isPlanningCategoryBrowse])
+  ), [activeSelectedServiceIds, assignedCoordinator, isExploreMode, replacementContext])
   const currentCategoryCompleted = activeSelectedCategoryIds.has(
     categoryNameToId(categoryName) as CatalogCategoryId
   )
@@ -709,10 +721,12 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
     const allocatedBudget = categoryBudgetForVendor(vendor)
     if (allocatedBudget <= 0) return false
 
+    const recommendation = vendor.budgetRecommendation
+    if (recommendation && recommendation.categoryBudget === allocatedBudget) return recommendation.isWithinBudget
+
     const estimatedPrice = budgetEstimateForVendor(vendor)
     if (estimatedPrice > 0) return estimatedPrice <= allocatedBudget
 
-    const recommendation = vendor.budgetRecommendation
     return Boolean(
       recommendation
       && recommendation.categoryBudget === allocatedBudget
@@ -720,22 +734,8 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
     )
   }, [budgetEstimateForVendor, categoryBudgetForVendor])
 
-  const recommendationRank = React.useCallback((vendor: CatalogService) => {
-    const recommendation = vendor.budgetRecommendation
-    if (!recommendation || recommendation.categoryBudget <= 0) return 1
-    if (recommendation.isRecommended) return 4
-    if (recommendation.isWithinBudget) return 3
-    if (recommendation.calculatedAmount) return 0
-    return 2
-  }, [])
-
   const isPersonalizedRecommendation = React.useCallback((vendor: CatalogService) => {
-    const rating = Number.parseFloat(vendor.rating) || 0
-    return Boolean(
-      vendor.budgetRecommendation?.isRecommended
-      && vendor.reviewCount > 0
-      && rating >= HIGH_RATING_THRESHOLD
-    )
+    return vendor.budgetRecommendation?.isRecommended === true
   }, [])
 
   const isScheduleUnavailable = React.useCallback((vendor: CatalogService) => (
@@ -780,14 +780,12 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
       servicesForCategoryCounts.filter((vendor) => (
         (categoryId === 'all' || vendor.categoryId === categoryId)
         && matchesMarketplaceFilters(vendor, true)
-        && !isServiceAlreadySelected(vendor)
       )).length,
     ]
   }))
 
   const visibleVendors = services.filter((vendor) => (
     matchesMarketplaceFilters(vendor)
-    && !isServiceAlreadySelected(vendor)
   )).sort((left, right) => {
     const leftRating = Number.parseFloat(left.rating) || 0
     const rightRating = Number.parseFloat(right.rating) || 0
@@ -807,21 +805,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
         || left.name.localeCompare(right.name)
     }
 
-    if (!isExploreMode && sortMode === 'recommended') {
-      const recommendationDifference = recommendationRank(right) - recommendationRank(left)
-      if (recommendationDifference !== 0) return recommendationDifference
-
-      const personalizedDifference = Number(isPersonalizedRecommendation(right))
-        - Number(isPersonalizedRecommendation(left))
-      if (personalizedDifference !== 0) return personalizedDifference
-
-      const leftAvailability = left.budgetRecommendation?.availabilityStatus === 'unavailable' ? 0 : 1
-      const rightAvailability = right.budgetRecommendation?.availabilityStatus === 'unavailable' ? 0 : 1
-      if (leftAvailability !== rightAvailability) return rightAvailability - leftAvailability
-
-      const guestFitDifference = Number(cateringFit(right).fits) - Number(cateringFit(left).fits)
-      if (guestFitDifference !== 0) return guestFitDifference
-    }
+    if (sortMode === 'recommended') return compareProviderRecommendationOrder(left, right)
 
     if (isExploreMode) {
       const guestFitDifference = Number(cateringFit(right).fits) - Number(cateringFit(left).fits)
@@ -846,7 +830,11 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
   })
   const hasStepTwoCategoryBudget = isPlanningCategoryBrowse
     && visibleVendors.some((vendor) => categoryBudgetForVendor(vendor) > 0)
-  const vendorSections = isPlanningCategoryBrowse
+  const hasBackendRecommendationOrder = sortMode === 'recommended'
+    && visibleVendors.some((vendor) => vendor.budgetRecommendation?.order != null)
+  const vendorSections = isPlanningCategoryBrowse && hasBackendRecommendationOrder
+    ? [{ horizontal: true, id: 'recommended', label: 'Services', vendors: visibleVendors }]
+    : isPlanningCategoryBrowse
     ? hasStepTwoCategoryBudget
       ? [
         {
@@ -862,7 +850,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
           vendors: visibleVendors.filter((vendor) => !isVendorWithinBudget(vendor)),
         },
       ].filter((section) => section.vendors.length > 0)
-      : [{ horizontal: true, id: 'perfect-for-wedding', label: 'Perfect For Your Wedding', vendors: visibleVendors }]
+      : [{ horizontal: true, id: 'perfect-for-wedding', label: 'Available services', vendors: visibleVendors }]
     : [{ horizontal: false, id: 'all', label: '', vendors: visibleVendors }]
 
   const handleSearchChange = (value: string) => {
@@ -909,6 +897,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
   }, [isChangingService])
 
   const closeSelectedServices = () => {
+    if (isFinishingSelections) return
     Animated.timing(selectedServicesSheetOffset, {
       duration: 260,
       toValue: 480,
@@ -985,6 +974,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
           </View>
         </View>
       ) : (
+        <View pointerEvents={isFinishingSelections ? 'none' : 'auto'}>
         <PlanningScreenHeader
           brandTitle
           currentStep={3}
@@ -997,6 +987,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
           onNext={() => setIsSelectedServicesOpen(true)}
           title="Choose Services"
         />
+        </View>
       )}
 
       {isExploreMode ? (
@@ -1024,6 +1015,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
       ) : null}
 
       <ScrollView
+        pointerEvents={isFinishingSelections ? 'none' : 'auto'}
         contentContainerStyle={[
           styles.content,
           showBottomNavigation && !isWide && styles.contentWithBottomNavigation,
@@ -1276,11 +1268,13 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
                 {section.vendors.map((vendor) => (
             <Pressable
               key={vendor.id}
-              accessibilityLabel={isScheduleUnavailable(vendor)
+              accessibilityLabel={isServiceAlreadySelected(vendor)
+                ? `${vendor.name}, selected${isScheduleUnavailable(vendor) ? ', not available for the selected event schedule' : '. Open details'}`
+                : isScheduleUnavailable(vendor)
                 ? `${vendor.name}, not available for the selected event schedule`
-                : `Open ${vendor.name}, rated ${vendor.rating}`}
+                : vendor.reviewCount > 0 ? `Open ${vendor.name}, rated ${vendor.rating} from ${vendor.reviewCount} reviews` : `Open ${vendor.name}, no reviews yet`}
               accessibilityRole="button"
-              accessibilityState={{ disabled: isScheduleUnavailable(vendor) }}
+              accessibilityState={{ disabled: isScheduleUnavailable(vendor), selected: isServiceAlreadySelected(vendor) }}
               disabled={isScheduleUnavailable(vendor)}
               onPress={() => requestCateringBrowse(vendor.categoryId === 'catering', () => onSelectVendor?.(vendor.id))}
               style={({ pressed }) => [
@@ -1292,7 +1286,9 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
                   styles.compactVendorCard,
                   { width: Math.min(220, width - 72) },
                 ],
-                isScheduleUnavailable(vendor) && styles.vendorCardUnavailable,
+                isServiceAlreadySelected(vendor) && styles.vendorCardSelected,
+                !isServiceAlreadySelected(vendor) && (reviewingServiceId === vendor.id || reviewingReplacementId === vendor.id) && styles.vendorCardReviewing,
+                isScheduleUnavailable(vendor) && !isServiceAlreadySelected(vendor) && styles.vendorCardUnavailable,
                 pressed && styles.cardPressed,
               ]}
             >
@@ -1342,6 +1338,12 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
                     <Text style={styles.vendorImagePlaceholderText}>{vendor.name}</Text>
                   </View>
                 )}
+                {isServiceAlreadySelected(vendor) || reviewingServiceId === vendor.id || reviewingReplacementId === vendor.id ? (
+                  <View style={styles.vendorSelectionBadge}>
+                    <MaterialIcons color="#FFFFFF" name={isServiceAlreadySelected(vendor) ? 'check-circle' : 'visibility'} size={16} />
+                    <Text style={styles.vendorSelectionText}>{isServiceAlreadySelected(vendor) ? 'SELECTED' : 'REVIEWING'}</Text>
+                  </View>
+                ) : null}
                 {isScheduleUnavailable(vendor) || vendor.kind !== 'coordinator' ? <View style={styles.serviceImageBadges}>
                   {isScheduleUnavailable(vendor) ? (
                     <View style={styles.scheduleUnavailableBadge}>
@@ -1405,7 +1407,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
                       {vendor.name}
                     </Text>
                     <Text numberOfLines={1} style={[styles.rating, styles.compactRating]}>
-                      {vendor.reviewCount > 0 ? `${vendor.rating} ★ (${vendor.reviewCount})` : 'New'}
+                      {vendor.reviewCount > 0 ? `${vendor.rating} ★ (${vendor.reviewCount})` : 'No reviews'}
                     </Text>
                   </View>
                 ) : (
@@ -1416,10 +1418,13 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
                     </Text>
                     <Text numberOfLines={2} style={styles.vendorDescription}>{vendor.description}</Text>
                     <Text style={styles.rating}>
-                      {vendor.reviewCount > 0 ? `${vendor.rating} ★ (${vendor.reviewCount})` : 'New'}
+                      {vendor.reviewCount > 0 ? `${vendor.rating} ★ (${vendor.reviewCount})` : 'No reviews'}
                     </Text>
                   </>
                 )}
+                {usesCompactPlanningCards && vendor.kind !== 'coordinator' ? <Text numberOfLines={1} style={styles.providerFacts}>{vendor.providerName}</Text> : null}
+                {providerCardSummary(vendor).tags.length ? <Text numberOfLines={1} style={styles.providerFacts}>{providerCardSummary(vendor).tags.join(' · ')}</Text> : null}
+                {providerCardSummary(vendor).packageText ? <Text numberOfLines={2} style={styles.providerFacts}>Package: {providerCardSummary(vendor).packageText}</Text> : null}
                 {vendor.kind !== 'coordinator' && replacementContext ? (() => {
                   const alternativeAmount = vendor.budgetRecommendation?.calculatedAmount
                   if (vendor.categoryId === 'catering' && !alternativeAmount) {
@@ -1472,7 +1477,8 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
                     accessibilityRole="button"
                     onPress={(event) => {
                       event.stopPropagation()
-                      void onConfirmReplacement?.(vendor.id)
+                      setReviewingReplacementId(vendor.id)
+                      void Promise.resolve(onConfirmReplacement?.(vendor.id)).finally(() => setReviewingReplacementId(''))
                     }}
                     style={({ pressed }) => [
                       styles.changeProviderButton,
@@ -1755,8 +1761,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
               </Pressable>
             </View>
             <Text style={styles.sortSheetDescription}>
-              Recommended combines category budget fit, availability, guest requirements,
-              ratings, and booking popularity.
+              Event matches follow your budget and schedule; other services follow marketplace order.
             </Text>
             <ScrollView
               contentContainerStyle={styles.sortOptionsContent}
@@ -1799,16 +1804,19 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
 
       {!isExploreMode && !replacementContext && !isChangingService && hasPlanSelections ? (
         <View style={styles.selectedServicesBar}>
+          {finishSelectionsError ? <Text accessibilityRole="alert" style={styles.finishSelectionsError}>{finishSelectionsError}</Text> : null}
+          <View style={styles.selectedServicesActions}>
           <Pressable
             accessibilityLabel={`Open event plan. ${selectedPlanItemCount} selections`}
             accessibilityRole="button"
+            disabled={isFinishingSelections}
             onPress={() => setIsSelectedServicesOpen(true)}
             style={({ pressed }) => [
               styles.selectedServicesButton,
               pressed && styles.selectedServicesButtonPressed,
             ]}
           >
-            <View>
+            <View style={styles.selectedServicesButtonCopy}>
               <Text style={styles.selectedServicesButtonText}>Event Plan</Text>
               <Text style={styles.selectedServicesButtonHint}>
                 Review your current event selections
@@ -1818,6 +1826,18 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
               <Text style={styles.selectedServicesCountText}>{selectedPlanItemCount}</Text>
             </View>
           </Pressable>
+          <Pressable
+            accessibilityLabel="Done choosing services and refresh budget"
+            accessibilityRole="button"
+            accessibilityState={{ busy: isFinishingSelections, disabled: isFinishingSelections || !hasReviewableSelections }}
+            disabled={isFinishingSelections || !hasReviewableSelections}
+            onPress={() => { void onDoneSelections?.() }}
+            style={({ pressed }) => [styles.finishSelectionsButton, (isFinishingSelections || !hasReviewableSelections) && styles.sheetContinueButtonDisabled, pressed && styles.neumorphicBurgundyPressed]}
+          >
+            {isFinishingSelections ? <ActivityIndicator color={palette.onPrimary} size="small" /> : null}
+            <Text style={styles.sheetContinueText}>{isFinishingSelections ? 'SAVING...' : 'DONE'}</Text>
+          </Pressable>
+          </View>
         </View>
       ) : null}
 
@@ -1833,9 +1853,9 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
             <View style={styles.completionIcon}>
               <MaterialCommunityIcons color={palette.onPrimary} name="check" size={27} />
             </View>
-            <Text style={styles.completionModalTitle}>You're All Set!</Text>
+            <Text style={styles.completionModalTitle}>Ready to Review</Text>
             <Text style={styles.completionModalCopy}>
-              You've selected services for every allocated category. Review your selections before continuing.
+              You've chosen services for every allocated category. Review them and confirm when you're ready.
             </Text>
             <View style={styles.completionModalActions}>
               <Pressable
@@ -1890,6 +1910,8 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
               <Pressable
                 accessibilityLabel="Close selected services"
                 accessibilityRole="button"
+                accessibilityState={{ disabled: isFinishingSelections }}
+                disabled={isFinishingSelections}
                 hitSlop={8}
                 onPress={closeSelectedServices}
                 style={({ pressed }) => [styles.sheetCloseButton, pressed && styles.neumorphicPressed]}
@@ -1899,6 +1921,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
             </View>
 
             <ScrollView
+              pointerEvents={isFinishingSelections ? 'none' : 'auto'}
               contentContainerStyle={styles.selectedServicesSheetContent}
               showsVerticalScrollIndicator={false}
             >
@@ -2009,7 +2032,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
                     <View style={styles.selectedServiceCopy}>
                       <Text style={styles.selectedServiceCategory}>EVENT COORDINATOR</Text>
                       <Text style={styles.selectedServiceName}>MULTIVENT coordinator matching</Text>
-                      <Text style={styles.selectedServiceDetail}>Finding the best coordinator for your event</Text>
+                      <Text style={styles.selectedServiceDetail}>Finding a coordinator for your event</Text>
                     </View>
                   </View>
                 </View>
@@ -2100,22 +2123,21 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
               </Pressable>
             </ScrollView>
 
+            {finishSelectionsError ? <Text accessibilityRole="alert" style={styles.finishSelectionsError}>{finishSelectionsError}</Text> : null}
             <Pressable
               accessibilityLabel="Continue with selected services"
               accessibilityRole="button"
-              accessibilityState={{ disabled: !hasReviewableSelections }}
-              disabled={!hasReviewableSelections}
-              onPress={() => {
-                closeSelectedServices()
-                onContinueSelectedServices?.()
-              }}
+              accessibilityState={{ busy: isFinishingSelections, disabled: !hasReviewableSelections || isFinishingSelections }}
+              disabled={!hasReviewableSelections || isFinishingSelections}
+              onPress={() => { void onContinueSelectedServices?.() }}
               style={({ pressed }) => [
                 styles.sheetContinueButton,
-                !hasReviewableSelections && styles.sheetContinueButtonDisabled,
+                (!hasReviewableSelections || isFinishingSelections) && styles.sheetContinueButtonDisabled,
                 pressed && styles.neumorphicBurgundyPressed,
               ]}
             >
-              <Text style={styles.sheetContinueText}>CONTINUE</Text>
+              {isFinishingSelections ? <ActivityIndicator color={palette.onPrimary} size="small" /> : null}
+              <Text style={styles.sheetContinueText}>{isFinishingSelections ? 'SAVING...' : 'CONTINUE'}</Text>
               <MaterialIcons color={palette.onPrimary} name="arrow-forward" size={18} />
             </Pressable>
           </Animated.View>
@@ -2189,6 +2211,7 @@ const palette = {
 } as const
 
 const styles = StyleSheet.create({
+  providerFacts: { color: '#62585A', fontSize: 11, lineHeight: 16, marginTop: 4 },
   screen: {
     flex: 1,
     backgroundColor: palette.background,
@@ -2294,9 +2317,13 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 16,
   },
+  selectedServicesActions: { width: '100%', maxWidth: 1160, alignSelf: 'center', flexDirection: 'row', alignItems: 'stretch', gap: 10 },
+  selectedServicesButtonCopy: { flex: 1, minWidth: 0 },
+  finishSelectionsButton: { minWidth: 88, minHeight: 60, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 30, backgroundColor: palette.primaryContainer },
+  finishSelectionsError: { color: '#9D1826', fontSize: 12, lineHeight: 18, marginBottom: 8 },
   selectedServicesButton: {
-    width: '100%',
-    maxWidth: 1160,
+    flex: 1,
+    minWidth: 0,
     minHeight: 60,
     alignSelf: 'center',
     flexDirection: 'row',
@@ -3329,6 +3356,10 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     elevation: 4,
   },
+  vendorCardSelected: { borderWidth: 2, borderColor: palette.primaryContainer },
+  vendorCardReviewing: { borderWidth: 2, borderColor: palette.secondary },
+  vendorSelectionBadge: { position: 'absolute', bottom: 8, left: 8, zIndex: 4, flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 12, backgroundColor: palette.primaryContainer, paddingHorizontal: 8, paddingVertical: 5 },
+  vendorSelectionText: { color: palette.onPrimary, fontSize: 12, lineHeight: 16, fontWeight: '800' },
   favoriteButton: {
     position: 'absolute',
     top: 8,

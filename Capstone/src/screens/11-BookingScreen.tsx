@@ -1,5 +1,6 @@
 import { Text } from '../components/AppText'
 import React from 'react'
+import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import {
   Image,
   Pressable,
@@ -10,6 +11,7 @@ import {
   View,
 } from 'react-native'
 import { ClientBottomNavigation, ClientMainTab } from '../components/ClientBottomNavigation'
+import { workspace, workspaceStatusFor } from '../theme/tokens'
 import type { CateringFoodTasting, CateringFoodTastingWorkflow } from '../lib/merchant'
 import type { VenueBookingConfiguration } from '../lib/venue-booking'
 import type { PhotoVideoPreEventPlan } from '../lib/photo-video-pre-event'
@@ -39,6 +41,9 @@ export interface BookingServiceItem {
   isCateringService?: boolean
   isVenueCateringPackage?: boolean
   initialPaymentRecordedAt?: string
+  packageDescription?: string
+  packageInclusions?: string[]
+  packageName?: string
   paymentStatus: string
   photoVideoPreEventPlan?: PhotoVideoPreEventPlan
   photoVideoEventDayLog?: PhotoVideoEventDayLog
@@ -51,6 +56,8 @@ export interface BookingServiceItem {
   // detail view uses this link to present the requested replacement instead.
   replacedByBookingId?: string
   remainingServiceBalance?: number
+  requestedDate?: string
+  requestedTime?: string
   serviceAmount?: number
   serviceId: string
   serviceName: string
@@ -95,6 +102,8 @@ export interface BookingItem {
   eventId?: string
   isChurchWedding?: boolean
   hasFeedback?: boolean
+  feedbackBlockedByExistingReview?: boolean
+  feedbackStatusKnown?: boolean
   eventType?: string
   guestCount?: number
   id: string
@@ -134,12 +143,6 @@ const filterOptions = [
   { id: 'cancelled' as const, label: 'CANCELLED' },
 ]
 
-const categoryIcons: Record<string, string> = {
-  Catering: '\u2668',
-  Florist: '\u273F',
-  Photography: '\u25C9',
-}
-
 export const BookingScreen: React.FC<BookingScreenProps> = ({
   bookings = [],
   showBottomNavigation = true,
@@ -169,7 +172,7 @@ export const BookingScreen: React.FC<BookingScreenProps> = ({
             onPress={onOpenMenu}
             style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
           >
-            <Text style={styles.backIcon}>{'\u2039'}</Text>
+            <MaterialIcons name="arrow-back" size={22} color="#FFFFFF" />
           </Pressable>
           <Text style={styles.headerTitle}>MY BOOKINGS</Text>
           <View style={styles.headerButton} />
@@ -251,20 +254,9 @@ export const BookingScreen: React.FC<BookingScreenProps> = ({
                       <Text numberOfLines={1} style={styles.bookingName}>
                         {booking.name}
                       </Text>
-                      <View style={styles.statusBadge}>
-                        <View
-                          style={[
-                            styles.statusDot,
-                            booking.status === 'confirmed'
-                              ? styles.confirmedDot
-                              : booking.status === 'requested'
-                                ? styles.pendingDot
-                                : booking.status === 'cancelled'
-                                  ? styles.cancelledDot
-                                  : styles.completedDot,
-                          ]}
-                        />
-                        <Text style={styles.statusText}>{booking.status.toUpperCase()}</Text>
+                      <View style={[styles.statusBadge, { backgroundColor: workspaceStatusFor(booking.status).background }]}>
+                        <View style={[styles.statusDot, { backgroundColor: workspaceStatusFor(booking.status).text }]} />
+                        <Text style={[styles.statusText, { color: workspaceStatusFor(booking.status).text }]}>{booking.status.toUpperCase()}</Text>
                         {[booking.id, booking.eventId, ...(booking.services ?? []).map((service) => service.bookingId)]
                           .some((id) => Boolean(id && unreadBookingResourceIds.has(id))) ? (
                             <View style={styles.bookingUnreadDot} />
@@ -274,9 +266,7 @@ export const BookingScreen: React.FC<BookingScreenProps> = ({
 
                     <View style={[styles.bookingDetails, isWide && styles.bookingDetailsWide]}>
                       <View style={styles.detailItem}>
-                        <Text style={styles.detailIcon}>
-                          {categoryIcons[booking.category] ?? '\u25A1'}
-                        </Text>
+                        <MaterialIcons name="category" size={16} color={palette.muted} />
                         <Text numberOfLines={1} style={styles.detailText}>
                           {booking.services?.length
                             ? `${booking.services.length} service${booking.services.length === 1 ? '' : 's'}`
@@ -285,7 +275,7 @@ export const BookingScreen: React.FC<BookingScreenProps> = ({
                       </View>
                       {isWide && <Text style={styles.detailDivider}>{'\u2022'}</Text>}
                       <View style={styles.detailItem}>
-                        <Text style={styles.detailIcon}>{'\u25A6'}</Text>
+                        <MaterialIcons name="event" size={16} color={palette.muted} />
                         <Text numberOfLines={1} style={styles.detailText}>
                           {booking.date}
                         </Text>
@@ -293,12 +283,12 @@ export const BookingScreen: React.FC<BookingScreenProps> = ({
                     </View>
                   </View>
 
-                  {isWide && <Text style={styles.moreIcon}>{'\u22EE'}</Text>}
+                  {isWide && <MaterialIcons name="chevron-right" size={workspace.iconSize} color={palette.muted} />}
                 </Pressable>
               ))
             ) : (
               <View style={styles.emptyState}>
-                <Text style={styles.emptyIcon}>{'\u25A6'}</Text>
+                <MaterialIcons name="event-note" size={30} color={palette.muted} style={styles.emptyIcon} />
                 <Text style={styles.emptyTitle}>
                   {activeFilter === 'all' ? 'No event bookings yet' : `No ${activeFilter} events`}
                 </Text>
@@ -319,18 +309,14 @@ export const BookingScreen: React.FC<BookingScreenProps> = ({
 }
 
 const palette = {
-  background: '#F9F9F9',
-  border: '#E2E2E2',
+  background: workspace.background,
+  border: workspace.border,
   burgundy: '#6B1E2E',
   burgundyDark: '#4E061A',
-  green: '#4CAF50',
   muted: '#5E5E5E',
-  orange: '#FF9800',
-  error: '#B3261E',
   pill: '#FFD9DC',
-  surface: '#FFFFFF',
+  surface: workspace.surface,
   text: '#1A1C1C',
-  textVariant: '#544244',
 } as const
 
 const styles = StyleSheet.create({
@@ -361,7 +347,6 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   headerButtonPressed: { backgroundColor: 'rgba(255,255,255,0.14)', opacity: 0.82 },
-  backIcon: { color: '#FFFFFF', fontSize: 28, lineHeight: 30, fontWeight: '300' },
   headerTitle: {
     color: '#FFFFFF',
     fontSize: 12,
@@ -401,17 +386,17 @@ const styles = StyleSheet.create({
     marginTop: 0,
   },
   bookingRow: {
-    minHeight: 96,
+    minHeight: 84,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    padding: 16,
+    gap: 12,
+    padding: 12,
   },
   bookingRowBorder: { borderBottomWidth: 1, borderBottomColor: palette.border },
   bookingRowPressed: { backgroundColor: palette.background },
   thumbnail: {
-    width: 64,
-    height: 64,
+    width: 56,
+    height: 56,
     flexShrink: 0,
     borderWidth: 1,
     borderColor: palette.border,
@@ -445,18 +430,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 5,
     borderRadius: 12,
-    backgroundColor: palette.border,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
   bookingUnreadDot: { position: 'absolute', top: -4, right: -4, width: 9, height: 9, borderWidth: 1.5, borderColor: palette.surface, borderRadius: 5, backgroundColor: '#C93643' },
   statusDot: { width: 6, height: 6, borderRadius: 3 },
-  confirmedDot: { backgroundColor: palette.green },
-  pendingDot: { backgroundColor: palette.orange },
-  cancelledDot: { backgroundColor: palette.error },
-  completedDot: { backgroundColor: palette.green },
   statusText: {
-    color: palette.textVariant,
     fontSize: 10,
     lineHeight: 12,
     fontWeight: '700',
@@ -465,12 +444,10 @@ const styles = StyleSheet.create({
   bookingDetails: { gap: 2 },
   bookingDetailsWide: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   detailItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  detailIcon: { color: palette.muted, fontSize: 16, lineHeight: 18 },
   detailText: { color: palette.muted, fontSize: 14, lineHeight: 20 },
   detailDivider: { color: palette.border, fontSize: 14 },
-  moreIcon: { color: palette.muted, fontSize: 25, lineHeight: 27, padding: 8 },
   emptyState: { alignItems: 'center', paddingHorizontal: 24, paddingVertical: 48 },
-  emptyIcon: { color: palette.muted, fontSize: 30, lineHeight: 34, marginBottom: 10 },
+  emptyIcon: { marginBottom: 10 },
   emptyTitle: { color: palette.text, fontSize: 17, lineHeight: 24, fontWeight: '700' },
   emptyDescription: { color: palette.muted, fontSize: 14, lineHeight: 21, textAlign: 'center', marginTop: 4 },
   bottomNav: {

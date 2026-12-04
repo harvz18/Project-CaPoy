@@ -125,3 +125,33 @@ export const breakpoints = {
   lg: 768,
   xl: 1024,
 } as const
+
+// Shared operational surfaces and status colors across the three workspaces.
+export const workspace = {
+  background: '#E9EDF0',
+  surface: '#F7F8F9',
+  border: '#CDD5D9',
+  text: '#1B1C1C',
+  secondary: '#5D5F5F',
+  primary: '#6B1E2E',
+  cardRadius: 14,
+  controlHeight: 44,
+  iconSize: 20,
+  sectionHeading: { fontSize: 18, lineHeight: 24, fontWeight: '700' },
+} as const
+
+export const workspaceStatus = {
+  requested: { text: '#7A4D00', background: '#FFF0D6' },
+  confirmed: { text: '#6B1E2E', background: '#F5EDEF' },
+  completed: { text: '#145133', background: '#E7F3EB' },
+  cancelled: { text: '#93000A', background: '#FFDAD6' },
+  neutral: { text: '#5D5F5F', background: '#E4E9ED' },
+} as const
+
+export const workspaceStatusFor = (status: string) => {
+  if (status === 'new' || status === 'pending' || status === 'requested') return workspaceStatus.requested
+  if (status === 'confirmed') return workspaceStatus.confirmed
+  if (status === 'completed') return workspaceStatus.completed
+  if (status === 'cancelled' || status === 'rejected' || status === 'declined') return workspaceStatus.cancelled
+  return workspaceStatus.neutral
+}

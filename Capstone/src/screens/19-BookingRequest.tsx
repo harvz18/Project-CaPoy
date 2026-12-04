@@ -4,13 +4,23 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  
   useWindowDimensions,
   View,
 } from 'react-native'
 import { MerchantBottomNavigation } from '../components/MerchantBottomNavigation'
 import { MerchantWorkspaceHeader } from '../components/MerchantWorkspaceHeader'
+import { workspace, workspaceStatus } from '../theme/tokens'
 import type { CateringFoodTasting, CateringFoodTastingWorkflow } from '../lib/merchant'
+import { minimumEventBookingDate, providerBookingToday } from '../lib/event-booking-lead-time'
+import {
+  getProviderBookingCalendarDays,
+  parseProviderBookingDate,
+  providerBookingDateKey,
+  providerBookingMonthLabel,
+  providerBookingMonthStart,
+  providerBookingSelectedDateLabel,
+  type ProviderBookingCalendarDay,
+} from '../lib/provider-booking-calendar'
 import type { VenueBookingConfiguration } from '../lib/venue-booking'
 import type { PhotoVideoPreEventPlan } from '../lib/photo-video-pre-event'
 import type { PhotoVideoEventDayLog } from '../lib/photo-video-event-day'
@@ -55,6 +65,7 @@ export interface MerchantBookedService {
   paymentStatus?: string
   platformFeePaid?: number
   initialProviderShare?: number
+  initialPaymentVerified?: boolean
   remainingServiceBalance?: number
   mealType?: 'plated' | 'buffet' | 'packed'
   outsideFood?: boolean
@@ -106,6 +117,7 @@ export interface MerchantBookingRequest {
   paymentStatus?: string
   platformFeePaid?: number
   initialProviderShare?: number
+  initialPaymentVerified?: boolean
   remainingServiceBalance?: number
   mealType?: 'plated' | 'buffet' | 'packed'
   outsideFood?: boolean
@@ -137,16 +149,23 @@ interface BookingRequestScreenProps {
   requests?: MerchantBookingRequest[]
 }
 
-const filters: Array<{ id: BookingRequestStatus; label: string }> = [
-  { id: 'new', label: 'New' },
-  { id: 'confirmed', label: 'Confirmed' },
+type BookingStatusSummary = {
+  id: Exclude<BookingRequestStatus, 'cancelled'>
+  label: string
+}
+
+const bookingStatusSummaries: BookingStatusSummary[] = [
+  { id: 'new', label: 'Pending' },
+  { id: 'confirmed', label: 'Ongoing' },
   { id: 'completed', label: 'Completed' },
-  { id: 'cancelled', label: 'Cancelled' },
 ]
 
+const calendarWeekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+const calendarStatusOrder: BookingRequestStatus[] = ['new', 'confirmed', 'completed', 'cancelled']
+
 const statusLabels: Record<BookingRequestStatus, string> = {
-  new: 'New request',
-  confirmed: 'Confirmed',
+  new: 'Pending',
+  confirmed: 'Ongoing',
   completed: 'Completed',
   cancelled: 'Cancelled',
 }
@@ -197,16 +216,64 @@ export const BookingRequestScreen: React.FC<BookingRequestScreenProps> = ({
   const isCompact = width < 430
   const [activeStatus, setActiveStatus] = React.useState(initialStatus)
   const [requestItems, setRequestItems] = React.useState(requests)
+  const [selectedDate, setSelectedDate] = React.useState(() => providerBookingDateKey(providerBookingToday()))
+  const [calendarMonth, setCalendarMonth] = React.useState(() => providerBookingMonthStart(providerBookingToday()))
 
   React.useEffect(() => {
     setRequestItems(requests)
   }, [requests])
 
-  const visibleRequests = requestItems.filter((request) => request.status === activeStatus)
+  const statusCounts = React.useMemo(
+    () => requestItems.reduce<Record<BookingRequestStatus, number>>(
+      (counts, request) => ({
+        ...counts,
+        [request.status]: counts[request.status] + 1,
+      }),
+      { new: 0, confirmed: 0, completed: 0, cancelled: 0 },
+    ),
+    [requestItems],
+  )
+  const requestsByDate = React.useMemo(() => requestItems.reduce<Map<string, MerchantBookingRequest[]>>(
+    (dates, request) => {
+      if (!parseProviderBookingDate(request.eventDate)) return dates
+      dates.set(request.eventDate, [...(dates.get(request.eventDate) ?? []), request])
+      return dates
+    },
+    new Map(),
+  ), [requestItems])
+  const calendarDays = getProviderBookingCalendarDays(calendarMonth, providerBookingToday())
+  const bookingWindowStart = providerBookingDateKey(minimumEventBookingDate())
+  const selectedDateRequests = requestsByDate.get(selectedDate) ?? []
+  const visibleRequests = selectedDateRequests.filter((request) => request.status === activeStatus)
 
   const handleStatusChange = (status: BookingRequestStatus) => {
     setActiveStatus(status)
     onStatusChange?.(status)
+  }
+
+  const selectCalendarDay = (day: ProviderBookingCalendarDay) => {
+    setSelectedDate(day.key)
+    if (!day.inCurrentMonth) setCalendarMonth(providerBookingMonthStart(day.date))
+
+    const dayRequests = requestsByDate.get(day.key) ?? []
+    if (dayRequests.length > 0 && !dayRequests.some((request) => request.status === activeStatus)) {
+      const availableStatus = calendarStatusOrder.find((status) =>
+        dayRequests.some((request) => request.status === status)
+      )
+      if (availableStatus) handleStatusChange(availableStatus)
+    }
+  }
+
+  const moveCalendarMonth = (offset: number) => {
+    const nextMonth = new Date(calendarMonth.getFullYear(), calendarMonth.getMonth() + offset, 1)
+    setCalendarMonth(nextMonth)
+    setSelectedDate(providerBookingDateKey(nextMonth))
+  }
+
+  const selectToday = () => {
+    const today = providerBookingToday()
+    setSelectedDate(providerBookingDateKey(today))
+    setCalendarMonth(providerBookingMonthStart(today))
   }
 
   return (
@@ -223,36 +290,133 @@ export const BookingRequestScreen: React.FC<BookingRequestScreenProps> = ({
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.title}>Booking Requests</Text>
+        <Text style={styles.title}>Bookings</Text>
+        <Text style={styles.titleSubtitle}>Review requests and track active event work.</Text>
 
-        <ScrollView
-          contentContainerStyle={styles.filterTabs}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterScroll}
-        >
-          {filters.map((filter) => {
-            const selected = activeStatus === filter.id
+        <View style={styles.statusSummaryRow}>
+          {bookingStatusSummaries.map((summary) => {
+            const selected = activeStatus === summary.id
+            const count = statusCounts[summary.id]
 
             return (
               <Pressable
-                key={filter.id}
+                key={summary.id}
+                accessibilityLabel={`${summary.label}, ${count} booking${count === 1 ? '' : 's'}`}
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
-                onPress={() => handleStatusChange(filter.id)}
+                onPress={() => handleStatusChange(summary.id)}
                 style={({ pressed }) => [
-                  styles.filterTab,
-                  selected && styles.filterTabSelected,
-                  pressed && styles.filterTabPressed,
+                  styles.statusSummary,
+                  selected && styles.statusSummarySelected,
+                  pressed && styles.statusSummaryPressed,
                 ]}
               >
-                <Text style={[styles.filterLabel, selected && styles.filterLabelSelected]}>
-                  {filter.label}
+                <Text style={[styles.statusSummaryCount, selected && styles.statusSummaryTextSelected]}>
+                  {count}
+                </Text>
+                <Text numberOfLines={1} style={[styles.statusSummaryLabel, selected && styles.statusSummaryTextSelected]}>
+                  {summary.label}
                 </Text>
               </Pressable>
             )
           })}
-        </ScrollView>
+        </View>
+
+        <View style={styles.calendarCard}>
+          <View style={styles.calendarHeader}>
+            <Pressable
+              accessibilityLabel="Show previous month"
+              accessibilityRole="button"
+              hitSlop={6}
+              onPress={() => moveCalendarMonth(-1)}
+              style={({ pressed }) => [styles.calendarNavButton, pressed && styles.calendarControlPressed]}
+            >
+              <Text style={styles.calendarNavText}>{'‹'}</Text>
+            </Pressable>
+            <View style={styles.calendarHeadingCopy}>
+              <Text style={styles.calendarMonthLabel}>{providerBookingMonthLabel(calendarMonth)}</Text>
+              <Pressable accessibilityRole="button" onPress={selectToday} hitSlop={5}>
+                <Text style={styles.calendarTodayText}>Today</Text>
+              </Pressable>
+            </View>
+            <Pressable
+              accessibilityLabel="Show next month"
+              accessibilityRole="button"
+              hitSlop={6}
+              onPress={() => moveCalendarMonth(1)}
+              style={({ pressed }) => [styles.calendarNavButton, pressed && styles.calendarControlPressed]}
+            >
+              <Text style={styles.calendarNavText}>{'›'}</Text>
+            </Pressable>
+          </View>
+
+          <View style={styles.calendarWeekdays}>
+            {calendarWeekdays.map((weekday) => (
+              <Text key={weekday} style={styles.calendarWeekday}>{weekday}</Text>
+            ))}
+          </View>
+
+          <View style={styles.calendarGrid}>
+            {calendarDays.map((day) => {
+              const dayRequests = requestsByDate.get(day.key) ?? []
+              const selected = selectedDate === day.key
+              const inBookingWindow = day.key >= bookingWindowStart
+
+              return (
+                <Pressable
+                  key={day.key}
+                  accessibilityLabel={`${providerBookingSelectedDateLabel(day.key)}${day.isToday ? ', today' : ''}, ${inBookingWindow ? 'within booking window' : 'outside booking window'}, ${dayRequests.length} booking${dayRequests.length === 1 ? '' : 's'}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected }}
+                  onPress={() => selectCalendarDay(day)}
+                  style={({ pressed }) => [
+                    styles.calendarDay,
+                    !day.inCurrentMonth && styles.calendarDayOutside,
+                    selected && styles.calendarDaySelected,
+                    pressed && styles.calendarControlPressed,
+                  ]}
+                >
+                  <View style={[styles.calendarDateCircle, inBookingWindow && styles.calendarDateEligible, day.isToday && styles.calendarDateToday]}>
+                    <Text style={[styles.calendarDayText, !inBookingWindow && !day.isToday && styles.calendarDayTextOutside]}>
+                      {day.day}
+                    </Text>
+                  </View>
+                  <View style={styles.calendarDots}>
+                    {dayRequests.length > 0 ? <View style={styles.calendarDot} /> : null}
+                  </View>
+                </Pressable>
+              )
+            })}
+          </View>
+          <Text style={styles.calendarLegend}>
+            Shaded: today  {'\u00B7'}  Circle: booking window (7+ days)  {'\u00B7'}  Dot: booking  {'\u00B7'}  Frame: selected
+          </Text>
+          <Text style={styles.calendarLegend}>Plain: outside booking window. Circles do not indicate provider availability.</Text>
+        </View>
+
+        <View style={styles.bookingListHeader}>
+          <View style={styles.bookingListHeadingCopy}>
+            <Text style={styles.bookingListTitle}>Event Bookings</Text>
+            <Text style={styles.bookingListSubtitle}>
+              {providerBookingSelectedDateLabel(selectedDate)} · {statusLabels[activeStatus]} · {visibleRequests.length}
+            </Text>
+          </View>
+          <Pressable
+            accessibilityLabel={`Cancelled, ${statusCounts.cancelled} bookings`}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeStatus === 'cancelled' }}
+            onPress={() => handleStatusChange('cancelled')}
+            style={({ pressed }) => [
+              styles.cancelledFilter,
+              activeStatus === 'cancelled' && styles.cancelledFilterSelected,
+              pressed && styles.statusSummaryPressed,
+            ]}
+          >
+            <Text style={[styles.cancelledFilterText, activeStatus === 'cancelled' && styles.cancelledFilterTextSelected]}>
+              Cancelled · {statusCounts.cancelled}
+            </Text>
+          </Pressable>
+        </View>
 
         <View style={styles.requestList}>
           {visibleRequests.length > 0 ? (
@@ -339,9 +503,15 @@ export const BookingRequestScreen: React.FC<BookingRequestScreenProps> = ({
                   <View style={styles.emptyCalendarDot} />
                 </View>
               </View>
-              <Text style={styles.emptyTitle}>No {statusLabels[activeStatus].toLowerCase()} bookings</Text>
+              <Text style={styles.emptyTitle}>
+                {selectedDateRequests.length === 0
+                  ? 'No bookings on this date'
+                  : `No ${statusLabels[activeStatus].toLowerCase()} bookings on this date`}
+              </Text>
               <Text style={styles.emptyCopy}>
-                Requests in this status will appear here when they are available.
+                {selectedDateRequests.length === 0
+                  ? 'Choose a date with an activity dot to view its booking requests and scheduled events.'
+                  : 'Choose another status to view the bookings scheduled for this date.'}
               </Text>
             </View>
           )}
@@ -364,12 +534,12 @@ export const BookingRequestScreen: React.FC<BookingRequestScreenProps> = ({
 }
 
 const palette = {
-  background: '#E9EDF0',
+  background: workspace.background,
   border: 'rgba(255,255,255,0.72)',
-  completed: '#145133',
-  completedSoft: '#E7F3EB',
-  error: '#93000A',
-  errorSoft: '#FFDAD6',
+  completed: workspaceStatus.completed.text,
+  completedSoft: workspaceStatus.completed.background,
+  error: workspaceStatus.cancelled.text,
+  errorSoft: workspaceStatus.cancelled.background,
   onPrimary: '#FFFFFF',
   primary: '#4E061A',
   primaryContainer: '#6B1E2E',
@@ -440,23 +610,135 @@ const styles = StyleSheet.create({
   content: { width: '100%', maxWidth: 1200, alignSelf: 'center' },
   contentMobile: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 124 },
   contentWide: { paddingHorizontal: 32, paddingTop: 32, paddingBottom: 48 },
-  title: { color: palette.text, fontSize: 22, lineHeight: 28, fontWeight: '700', marginBottom: 16 },
-  filterScroll: { flexGrow: 0, marginBottom: 20 },
-  filterTabs: { gap: 8, paddingHorizontal: 3, paddingVertical: 8 },
-  filterTab: {
-    minHeight: 40,
+  title: { color: palette.text, fontSize: 22, lineHeight: 28, fontWeight: '700' },
+  titleSubtitle: { color: palette.secondary, fontSize: 12, lineHeight: 18, marginTop: 3 },
+  statusSummaryRow: {
+    width: '100%',
+    maxWidth: 520,
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 16,
+    marginBottom: 20,
+  },
+  statusSummary: {
+    minWidth: 0,
+    minHeight: 72,
+    flex: 1,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 14,
+    backgroundColor: palette.background,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    boxShadow: '4px 4px 9px rgba(160,171,180,0.4), -4px -4px 9px rgba(255,255,255,0.88)',
+  },
+  statusSummarySelected: {
+    borderColor: palette.primaryContainer,
+    backgroundColor: palette.primaryContainer,
+    boxShadow: 'inset 2px 2px 5px rgba(62,12,28,0.5), inset -2px -2px 5px rgba(142,70,90,0.45)',
+  },
+  statusSummaryPressed: { opacity: 0.72 },
+  statusSummaryCount: {
+    color: palette.primary,
+    fontSize: 22,
+    lineHeight: 26,
+    fontWeight: '800',
+  },
+  statusSummaryLabel: {
+    color: palette.secondary,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: '700',
+    marginTop: 2,
+  },
+  statusSummaryTextSelected: { color: palette.onPrimary },
+  calendarCard: {
+    width: '100%',
+    maxWidth: 520,
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 18,
+    backgroundColor: palette.background,
+    padding: 12,
+    marginBottom: 20,
+    boxShadow: '5px 5px 11px rgba(160,171,180,0.42), -5px -5px 11px rgba(255,255,255,0.9)',
+  },
+  calendarHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 12,
+  },
+  calendarHeadingCopy: { minWidth: 0, flex: 1, alignItems: 'center' },
+  calendarMonthLabel: { color: palette.text, fontSize: 16, lineHeight: 21, fontWeight: '700' },
+  calendarTodayText: { color: palette.primaryContainer, fontSize: 10, lineHeight: 14, fontWeight: '700', marginTop: 1 },
+  calendarNavButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: palette.border,
     borderRadius: 18,
     backgroundColor: palette.background,
-    paddingHorizontal: 14,
-    boxShadow: '3px 3px 7px rgba(160,171,180,0.38), -3px -3px 7px rgba(255,255,255,0.88)',
   },
-  filterTabSelected: { borderColor: palette.primaryContainer, backgroundColor: palette.primaryContainer },
-  filterTabPressed: { opacity: 0.6 },
-  filterLabel: { color: palette.secondary, fontSize: 16, lineHeight: 24, fontWeight: '600' },
-  filterLabelSelected: { color: palette.onPrimary },
+  calendarNavText: { color: palette.primaryContainer, fontSize: 25, lineHeight: 27, fontWeight: '600' },
+  calendarControlPressed: { opacity: 0.65 },
+  calendarWeekdays: { flexDirection: 'row', gap: 4, marginBottom: 4 },
+  calendarWeekday: {
+    width: '13.1%',
+    flexGrow: 1,
+    color: palette.secondary,
+    fontSize: 9,
+    lineHeight: 13,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  calendarDay: {
+    width: '13.1%',
+    minHeight: 42,
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'transparent',
+    borderRadius: 10,
+  },
+  calendarDayOutside: { opacity: 0.34 },
+  calendarDaySelected: { borderColor: palette.primaryContainer, opacity: 1 },
+  calendarDateCircle: { width: 27, height: 27, borderRadius: 14, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
+  calendarDateEligible: { borderColor: palette.primaryContainer },
+  calendarDateToday: { backgroundColor: '#E8CFD5' },
+  calendarDayText: { color: palette.text, fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  calendarDayTextOutside: { color: palette.secondary },
+  calendarDots: { minHeight: 5, flexDirection: 'row', alignItems: 'center', gap: 2, marginTop: 2 },
+  calendarDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: palette.primaryContainer },
+  calendarLegend: { color: palette.secondary, fontSize: 10, lineHeight: 15, marginTop: 5, textAlign: 'center' },
+  bookingListHeader: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    marginBottom: 12,
+  },
+  bookingListHeadingCopy: { minWidth: 0, flex: 1 },
+  bookingListTitle: { color: palette.text, fontSize: 18, lineHeight: 24, fontWeight: '700' },
+  bookingListSubtitle: { color: palette.secondary, fontSize: 11, lineHeight: 16, marginTop: 1 },
+  cancelledFilter: {
+    minHeight: 36,
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: palette.border,
+    borderRadius: 12,
+    paddingHorizontal: 11,
+  },
+  cancelledFilterSelected: { borderColor: palette.primaryContainer, backgroundColor: palette.primarySoft },
+  cancelledFilterText: { color: palette.secondary, fontSize: 11, lineHeight: 15, fontWeight: '700' },
+  cancelledFilterTextSelected: { color: palette.primaryContainer },
   requestList: { gap: 12 },
   requestCard: {
     borderWidth: 1,
@@ -509,14 +791,14 @@ const styles = StyleSheet.create({
   acceptButtonPressed: { opacity: 0.85 },
   acceptButtonText: { color: palette.onPrimary, fontSize: 14, lineHeight: 20, fontWeight: '600' },
   buttonDisabled: { opacity: 0.5 },
-  statusBadge: { borderRadius: 999, backgroundColor: palette.primarySoft, paddingHorizontal: 10, paddingVertical: 5 },
-  statusBadgeConfirmed: { backgroundColor: palette.primarySoft },
-  statusBadgeAction: { backgroundColor: '#FFF0D6' },
+  statusBadge: { borderRadius: 999, backgroundColor: workspaceStatus.requested.background, paddingHorizontal: 10, paddingVertical: 5 },
+  statusBadgeConfirmed: { backgroundColor: workspaceStatus.confirmed.background },
+  statusBadgeAction: { backgroundColor: workspaceStatus.requested.background },
   statusBadgeCompleted: { backgroundColor: palette.completedSoft },
   statusBadgeCancelled: { backgroundColor: palette.errorSoft },
-  statusBadgeText: { color: palette.primaryContainer, fontSize: 12, lineHeight: 16, fontWeight: '600' },
-  statusTextConfirmed: { color: palette.primaryContainer },
-  statusTextAction: { color: '#7A4D00' },
+  statusBadgeText: { color: workspaceStatus.requested.text, fontSize: 12, lineHeight: 16, fontWeight: '600' },
+  statusTextConfirmed: { color: workspaceStatus.confirmed.text },
+  statusTextAction: { color: workspaceStatus.requested.text },
   statusTextCompleted: { color: palette.completed },
   statusTextCancelled: { color: palette.error },
   emptyState: {

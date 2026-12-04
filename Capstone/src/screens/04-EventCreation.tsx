@@ -20,7 +20,7 @@ import {
   View,
 } from 'react-native'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
-import { BlurView } from 'expo-blur'
+import { BlurTargetView, BlurView } from 'expo-blur'
 import { PlanningScreenHeader } from '../components/PlanningScreenHeader'
 import { hasMapTilerVenueMap, MapTilerVenueMap } from '../components/MapTilerVenueMap'
 import { colors } from '../theme/tokens'
@@ -163,7 +163,8 @@ const monthNames = Array.from({ length: 12 }, (_, index) =>
   new Intl.DateTimeFormat('en-PH', { month: 'short' }).format(new Date(2024, index, 1))
 )
 const wheelRowHeight = 44
-const wheelVisibleRows = 5
+const wheelVisibleRows = 3
+const wheelSideRows = (wheelVisibleRows - 1) / 2
 
 type Meridiem = (typeof meridiemOptions)[number]
 
@@ -398,6 +399,7 @@ export const EventCreationScreen: React.FC<EventCreationScreenProps> = ({
 }) => {
   const { width } = useWindowDimensions()
   const isWide = width >= 768
+  const timePickerBlurTarget = React.useRef<React.ComponentRef<typeof View>>(null)
   const [eventName, setEventName] = React.useState(initialValue?.eventName ?? '')
   const eventType: EventType = initialValue?.eventType ?? 'wedding'
   const [date, setDate] = React.useState(initialValue?.date ?? '')
@@ -861,6 +863,7 @@ export const EventCreationScreen: React.FC<EventCreationScreenProps> = ({
 
   return (
     <View style={styles.screen}>
+      <BlurTargetView ref={timePickerBlurTarget} style={styles.screen}>
       <PlanningScreenHeader
         brandTitle={presentation !== 'savedPlan'}
         currentStep={1}
@@ -1486,6 +1489,7 @@ export const EventCreationScreen: React.FC<EventCreationScreenProps> = ({
       </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      </BlurTargetView>
 
       {activePicker === 'calendar' ? (
         <CalendarPickerModal
@@ -1496,6 +1500,7 @@ export const EventCreationScreen: React.FC<EventCreationScreenProps> = ({
       ) : null}
       {activePicker === 'time' ? (
         <TimePickerModal
+          blurTarget={timePickerBlurTarget}
           dateValue={date}
           onChange={handleTimeChange}
           onClose={() => setActivePicker(null)}
@@ -1980,6 +1985,13 @@ const PickerColumn: React.FC<PickerColumnProps> = ({
     <View
       accessibilityLabel={accessibilityLabel}
       accessibilityRole="adjustable"
+      accessibilityValue={{ text: options[selectedIndex]?.label ?? 'No times available' }}
+      accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+      onAccessibilityAction={(event) => {
+        const direction = event.nativeEvent.actionName === 'increment' ? 1 : -1
+        const option = options[Math.max(0, Math.min(options.length - 1, selectedIndex + direction))]
+        if (option) onSelect(option.value)
+      }}
       style={[styles.pickerColumn, wide && styles.pickerColumnWide]}
     >
       <View pointerEvents="none" style={styles.wheelSelectionBand} />
@@ -2288,6 +2300,7 @@ const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({ onChange, onC
 }
 
 interface TimePickerModalProps {
+  blurTarget: React.RefObject<React.ComponentRef<typeof View> | null>
   dateValue: string
   onChange: (value: string) => void
   onClose: () => void
@@ -2295,11 +2308,34 @@ interface TimePickerModalProps {
 }
 
 const TimePickerModal: React.FC<TimePickerModalProps> = ({
+  blurTarget,
   dateValue,
   onChange,
   onClose,
   value,
 }) => {
+  const popupScale = React.useRef(new Animated.Value(0.82)).current
+  const closingRef = React.useRef(false)
+  const [isClosing, setIsClosing] = React.useState(false)
+  React.useEffect(() => {
+    const animation = Animated.sequence([
+      Animated.timing(popupScale, { toValue: 1.045, duration: 180, useNativeDriver: true }),
+      Animated.spring(popupScale, { toValue: 1, friction: 5, tension: 140, useNativeDriver: true }),
+    ])
+    animation.start()
+    return () => { animation.stop(); popupScale.stopAnimation() }
+  }, [popupScale])
+
+  const dismiss = () => {
+    if (closingRef.current) return
+    closingRef.current = true
+    setIsClosing(true)
+    popupScale.stopAnimation()
+    Animated.sequence([
+      Animated.timing(popupScale, { toValue: 1.035, duration: 80, useNativeDriver: true }),
+      Animated.timing(popupScale, { toValue: 0.82, duration: 160, easing: Easing.in(Easing.cubic), useNativeDriver: true }),
+    ]).start(({ finished }) => { if (finished) onClose() })
+  }
   const now = React.useRef(new Date()).current
   const validTimes = React.useMemo(
     () => validTimePartsForDate(dateValue, now),
@@ -2378,13 +2414,14 @@ const TimePickerModal: React.FC<TimePickerModalProps> = ({
     if (!confirmed) return
 
     onChange(formatTime(confirmed.hour, confirmed.minute, confirmed.meridiem))
-    onClose()
+    dismiss()
   }
 
   return (
-    <Modal animationType="fade" onRequestClose={onClose} transparent visible>
-      <View style={styles.modalOverlay}>
+    <Modal animationType="none" onRequestClose={dismiss} transparent visible>
+      <View pointerEvents={isClosing ? 'none' : 'auto'} style={styles.modalOverlay}>
         <BlurView
+          blurTarget={blurTarget}
           blurMethod="dimezisBlurViewSdk31Plus"
           blurReductionFactor={1}
           intensity={42}
@@ -2394,16 +2431,31 @@ const TimePickerModal: React.FC<TimePickerModalProps> = ({
           <Pressable
             accessibilityLabel="Close event time picker"
             accessibilityRole="button"
-            onPress={onClose}
+            onPress={dismiss}
             style={styles.modalScrim}
           />
         </BlurView>
-        <View accessibilityViewIsModal style={styles.pickerSheet}>
+        <Animated.View accessibilityViewIsModal style={[styles.pickerSheet, styles.timePickerSheet, {
+          opacity: popupScale.interpolate({ inputRange: [0.82, 1], outputRange: [0, 1], extrapolate: 'clamp' }),
+          transform: [{ scale: popupScale }],
+        }]}>
+          <ScrollView showsVerticalScrollIndicator={false}>
           <View style={[styles.pickerHeader, styles.pickerHeaderCentered]}>
             <Text accessibilityRole="header" style={[styles.pickerTitle, styles.pickerTitleCentered]}>
               Pick event time
             </Text>
+            <Pressable accessibilityLabel="Close event time picker" accessibilityRole="button" onPress={dismiss} hitSlop={6} style={styles.timePickerClose}>
+              <MaterialIcons color={colors.closeIcon} name="close" size={22} />
+            </Pressable>
           </View>
+          <View style={styles.pickerColumnLabelRow}>
+            <Text style={styles.pickerColumnLabel}>HOUR</Text>
+            <Text style={styles.pickerColumnLabel}>MINUTE</Text>
+            <Text style={styles.pickerColumnLabel}>AM / PM</Text>
+          </View>
+          {validTimes.length === 0 ? (
+            <Text style={styles.timePickerEmpty}>No times remain for this date. Choose another date.</Text>
+          ) : null}
           <View style={styles.pickerColumns}>
             <PickerColumn
               accessibilityLabel="Event hour wheel"
@@ -2427,12 +2479,15 @@ const TimePickerModal: React.FC<TimePickerModalProps> = ({
           <Pressable
             accessibilityLabel="Confirm event time"
             accessibilityRole="button"
+            accessibilityState={{ disabled: validTimes.length === 0 }}
+            disabled={validTimes.length === 0}
             onPress={confirmTime}
-            style={({ pressed }) => [styles.timePickerConfirmButton, pressed && styles.continuePressed]}
+            style={({ pressed }) => [styles.timePickerConfirmButton, validTimes.length === 0 && styles.continueDisabled, pressed && styles.continuePressed]}
           >
             <Text style={styles.timePickerConfirmText}>CONFIRM TIME</Text>
           </Pressable>
-        </View>
+          </ScrollView>
+        </Animated.View>
       </View>
     </Modal>
   )
@@ -2738,6 +2793,9 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   calendarSheet: { maxWidth: 480, maxHeight: '86%' },
+  timePickerSheet: { padding: 18 },
+  timePickerClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  timePickerEmpty: { color: palette.muted, fontSize: 12, lineHeight: 18, textAlign: 'center', marginBottom: 8 },
   pickerHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -2863,10 +2921,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 25,
     backgroundColor: palette.burgundyDark,
-    marginTop: 20,
+    marginTop: 14,
     paddingHorizontal: 24,
     paddingVertical: 12,
-    boxShadow: '4px 5px 10px rgba(43, 7, 18, 0.38), -3px -3px 7px rgba(255, 255, 255, 0.42), inset 1px 1px 1px rgba(255, 255, 255, 0.14)',
+    boxShadow: 'inset 1px 1px 1px rgba(255, 255, 255, 0.14)',
   },
   timePickerConfirmText: {
     color: palette.surface,
@@ -2877,7 +2935,7 @@ const styles = StyleSheet.create({
   },
   wheelSelectionBand: {
     position: 'absolute',
-    top: wheelRowHeight * 2,
+    top: wheelRowHeight * wheelSideRows,
     right: 0,
     left: 0,
     zIndex: 0,
@@ -2889,7 +2947,7 @@ const styles = StyleSheet.create({
   },
   wheelList: { zIndex: 1, height: wheelRowHeight * wheelVisibleRows },
   pickerOptionList: {
-    paddingVertical: wheelRowHeight * 2,
+    paddingVertical: wheelRowHeight * wheelSideRows,
   },
   pickerOption: {
     height: wheelRowHeight,

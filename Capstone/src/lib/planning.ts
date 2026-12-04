@@ -871,15 +871,18 @@ const paymentMethodFrom = (value: unknown): 'bankTransfer' | 'eWallet' => {
   return 'eWallet'
 }
 
-export const fetchClientPlanningState = async (): Promise<ClientPlanningState> => {
+export const fetchClientPlanningState = async (options?: { strict?: boolean }): Promise<ClientPlanningState> => {
   const client = getClient()
   const userId = await getCurrentUserId()
 
-  if (!client || !userId) return { selectedServices: [] }
+  if (!client || !userId) {
+    if (options?.strict) throw new Error('Sign in to refresh your event plan.')
+    return { selectedServices: [] }
+  }
 
   const eventSelection =
     'id, coordinator_id, pending_coordinator_id, coordinator_assignment_status, coordinator_preference, coordinator_fee_amount, wants_coordinator, name, event_type, is_church_wedding, event_date, event_time, guest_count, total_budget, venue_status, venue_source, external_venue_confirmed, venue, location, venue_latitude, venue_longitude, wedding_themes, planning_step, status, updated_at'
-  const { data: selectedEvent } = activePlanningEventId
+  const { data: selectedEvent, error: selectedEventError } = activePlanningEventId
     ? await client
         .from('events')
         .select(eventSelection)
@@ -887,9 +890,12 @@ export const fetchClientPlanningState = async (): Promise<ClientPlanningState> =
         .eq('client_id', userId)
         .in('status', ['draft', 'planning', 'booking'])
         .maybeSingle()
-    : { data: null }
-  const { data: latestEvent } = selectedEvent?.id
-    ? { data: null }
+    : { data: null, error: null }
+  if (options?.strict && activePlanningEventId && (selectedEventError || !selectedEvent?.id)) {
+    throw new Error('Unable to load the current event plan. Please try again.')
+  }
+  const { data: latestEvent, error: latestEventError } = selectedEvent?.id
+    ? { data: null, error: null }
     : await client
         .from('events')
         .select(eventSelection)
@@ -901,7 +907,13 @@ export const fetchClientPlanningState = async (): Promise<ClientPlanningState> =
         .maybeSingle()
   const event = selectedEvent ?? latestEvent
 
-  if (!event?.id) return { selectedServices: [] }
+  if (options?.strict && (selectedEventError || latestEventError)) {
+    throw new Error('Unable to load your event plan. Please try again.')
+  }
+  if (!event?.id) {
+    if (options?.strict) throw new Error('Your event plan could not be found. Please try again.')
+    return { selectedServices: [] }
+  }
   activePlanningEventId = event.id
 
   const visibleCoordinatorId =
@@ -925,11 +937,11 @@ export const fetchClientPlanningState = async (): Promise<ClientPlanningState> =
   )
 
   const [
-    { data: selections },
+    { data: selections, error: selectionsError },
     { data: payments },
     { data: scheduleChecks },
     { data: coordinatorPackageRows },
-    { data: budgetItems },
+    { data: budgetItems, error: budgetItemsError },
   ] = await Promise.all([
     client
       .from('event_service_selections')
@@ -965,6 +977,10 @@ export const fetchClientPlanningState = async (): Promise<ClientPlanningState> =
       .eq('event_id', event.id)
       .order('priority_rank', { ascending: true }),
   ])
+
+  if (options?.strict && (selectionsError || budgetItemsError)) {
+    throw new Error('Unable to refresh your selected services and budget. Please try again.')
+  }
 
   const latestPayment = (selections ?? []).length > 0 ? payments?.[0] : undefined
   const latestScheduleCheck = scheduleChecks?.[0]

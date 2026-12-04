@@ -62,7 +62,8 @@
           "enforceContrast": false,
           "style": "dark"
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "owner": "harvz1827",
     "extra": {

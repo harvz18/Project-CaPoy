@@ -8,6 +8,8 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native'
+import { minimumEventBookingDate, providerBookingToday } from '../lib/event-booking-lead-time'
+import { providerBookingDateKey } from '../lib/provider-booking-calendar'
 
 export type AvailabilityStatus = 'available' | 'unavailable' | 'booked'
 
@@ -126,8 +128,9 @@ export const AvailabilityCalendarScreen: React.FC<AvailabilityCalendarScreenProp
 }) => {
   const { width } = useWindowDimensions()
   const isWide = width >= 768
-  const today = new Date()
-  const todayKey = toDateKey(today)
+  const today = providerBookingToday()
+  const todayKey = providerBookingDateKey(today)
+  const bookingWindowStart = providerBookingDateKey(minimumEventBookingDate())
   const [visibleMonth, setVisibleMonth] = React.useState(() => resolveInitialMonth(initialMonth))
   const [selectedDateKey, setSelectedDateKey] = React.useState(todayKey)
   const [entriesByDate, setEntriesByDate] = React.useState(() => buildEntryMap(initialEntries))
@@ -300,13 +303,15 @@ export const AvailabilityCalendarScreen: React.FC<AvailabilityCalendarScreenProp
                   const isToday = day.dateKey === todayKey
                   const isPast = day.dateKey < todayKey
                   const isDisabled = disablePastDates && isPast
+                  const inBookingWindow = day.dateKey >= bookingWindowStart
+                  const eligible = status === 'available' && inBookingWindow
 
                   return (
                     <View key={day.dateKey} style={styles.dateCellWrapper}>
                       <Pressable
                         accessibilityLabel={`${new Intl.DateTimeFormat('en-PH', {
                           dateStyle: 'full',
-                        }).format(day.date)}, ${status}`}
+                        }).format(day.date)}${isToday ? ', today' : ''}, ${status}, ${inBookingWindow ? 'within booking window' : 'outside booking window'}`}
                         accessibilityRole="button"
                         accessibilityState={{ disabled: isDisabled, selected: isSelected }}
                         disabled={isDisabled}
@@ -314,32 +319,22 @@ export const AvailabilityCalendarScreen: React.FC<AvailabilityCalendarScreenProp
                         style={({ pressed }) => [
                           styles.dateCell,
                           status === 'unavailable' && styles.dateCellUnavailable,
-                          status === 'booked' && styles.dateCellBooked,
                           isSelected && styles.dateCellSelected,
                           pressed && styles.dateCellPressed,
                         ]}
                       >
+                        <View style={[styles.dateCircle, eligible && styles.dateCircleEligible, status === 'unavailable' && styles.dateCircleUnavailable, isToday && styles.dateCircleToday]}>
                         <Text
                           style={[
                             styles.dateNumber,
                             !day.isCurrentMonth && styles.dateNumberOutside,
                             isDisabled && styles.dateNumberDisabled,
-                            status === 'booked' && styles.dateNumberBooked,
-                            isToday && status !== 'booked' && styles.dateNumberToday,
                           ]}
                         >
                           {day.dayNumber}
                         </Text>
-                        {!isDisabled ? (
-                          <View
-                            style={[
-                              styles.statusDot,
-                              status === 'available' && styles.statusDotAvailable,
-                              status === 'unavailable' && styles.statusDotUnavailable,
-                              status === 'booked' && styles.statusDotBooked,
-                            ]}
-                          />
-                        ) : null}
+                        </View>
+                        <View style={styles.statusDotSpace}>{status === 'booked' ? <View style={styles.statusDot} /> : null}</View>
                       </Pressable>
                     </View>
                   )
@@ -348,9 +343,8 @@ export const AvailabilityCalendarScreen: React.FC<AvailabilityCalendarScreenProp
             </View>
 
             <View style={styles.legend}>
-              <LegendItem color={palette.available} label="Available" />
-              <LegendItem color={palette.unavailable} label="Unavailable" />
-              <LegendItem color={palette.primaryContainer} label="Booked" />
+              <Text style={styles.legendText}>Shaded: today  {'\u00B7'}  Circle: available in booking window (7+ days)</Text>
+              <Text style={styles.legendText}>Grey: unavailable  {'\u00B7'}  Dot: booked  {'\u00B7'}  Frame: selected</Text>
             </View>
           </View>
 
@@ -429,13 +423,6 @@ export const AvailabilityCalendarScreen: React.FC<AvailabilityCalendarScreenProp
     </View>
   )
 }
-
-const LegendItem = ({ color, label }: { color: string; label: string }) => (
-  <View style={styles.legendItem}>
-    <View style={[styles.legendDot, { backgroundColor: color }]} />
-    <Text style={styles.legendText}>{label}</Text>
-  </View>
-)
 
 interface StatusChoiceProps {
   description: string
@@ -669,22 +656,19 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     borderRadius: 8,
   },
-  dateCellUnavailable: { backgroundColor: palette.unavailableSoft },
-  dateCellBooked: { backgroundColor: palette.primaryContainer },
   dateCellSelected: { borderColor: palette.primaryContainer },
+  dateCellUnavailable: { backgroundColor: palette.unavailableSoft },
   dateCellPressed: { opacity: 0.65, transform: [{ scale: 0.94 }] },
+  dateCircle: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
+  dateCircleEligible: { borderColor: palette.primaryContainer },
+  dateCircleUnavailable: { backgroundColor: palette.unavailableSoft },
+  dateCircleToday: { backgroundColor: '#E8CFD5' },
   dateNumber: { color: palette.text, fontSize: 13, lineHeight: 18, fontWeight: '500' },
   dateNumberOutside: { color: palette.placeholder },
   dateNumberDisabled: { color: '#D2D0D0' },
-  dateNumberBooked: { color: palette.onPrimary, fontWeight: '600' },
-  dateNumberToday: { color: palette.primaryContainer, fontWeight: '700' },
-  statusDot: { width: 4, height: 4, borderRadius: 2, marginTop: 3 },
-  statusDotAvailable: { backgroundColor: palette.available },
-  statusDotUnavailable: { backgroundColor: palette.unavailable },
-  statusDotBooked: { backgroundColor: palette.onPrimary },
+  statusDotSpace: { height: 6, alignItems: 'center', justifyContent: 'flex-end' },
+  statusDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: palette.primaryContainer },
   legend: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 18 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  legendDot: { width: 8, height: 8, borderRadius: 4 },
   legendText: { color: palette.secondary, fontSize: 12, lineHeight: 16 },
   detailsCard: {
     minWidth: 0,
