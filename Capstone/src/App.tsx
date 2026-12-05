@@ -6847,6 +6847,7 @@ export const App: React.FC<AppProps> = ({
       case 'providerServiceReview':
         return (
           <Step3ReviewListingsScreen
+            hasUnreadNotifications={notifications.some((notification) => !notification.isRead)}
             information={merchantServiceInfo}
             isPublishing={isPublishingService}
             isSavingDraft={isSavingServiceDraft}
@@ -6856,7 +6857,7 @@ export const App: React.FC<AppProps> = ({
               if (section === 'serviceInformation') setScreen('providerServiceInfo')
               if (section === 'pricing') setScreen('providerServicePricing')
             }}
-            onOpenAccount={() => setScreen('providerProfile')}
+            onOpenNotifications={() => setScreen('providerNotifications')}
             onPublish={(value) => void handleServiceListingSubmit(value, 'active')}
             onSaveDraft={(value) => void handleServiceListingSubmit(value, 'draft')}
           />

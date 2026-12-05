@@ -12,6 +12,7 @@ import { MerchantBottomNavigation } from '../components/MerchantBottomNavigation
 import { BrandIdentity } from '../components/BrandIdentity'
 import { ProviderTaskList } from '../components/ProviderTaskList'
 import { DashboardAlerts } from '../components/DashboardAlerts'
+import { neutralSelection } from '../theme/neumorphism'
 import { spacing, workspace } from '../theme/tokens'
 import type { MerchantNotification } from './22.5-Notification'
 
@@ -306,7 +307,7 @@ export const MerchantHomeScreen: React.FC<MerchantHomeScreenProps> = ({
 
           <View style={styles.scheduleList}>
             {prioritizedScheduleItems.length > 0 ? (
-              prioritizedScheduleItems.map((item, index) => (
+              prioritizedScheduleItems.map((item) => (
                 <Pressable
                   key={item.id}
                   accessibilityLabel={`${item.statusLabel}, ${item.title}, ${item.dateLabel}, ${item.time}, ${item.location}`}
@@ -314,7 +315,6 @@ export const MerchantHomeScreen: React.FC<MerchantHomeScreenProps> = ({
                   onPress={() => onSelectScheduleItem?.(item)}
                   style={({ pressed }) => [
                     styles.scheduleItem,
-                    index === prioritizedScheduleItems.length - 1 && styles.scheduleItemLast,
                     pressed && styles.scheduleItemPressed,
                   ]}
                 >
@@ -553,29 +553,23 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
   },
-  scheduleList: {
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: workspace.border,
-    borderRadius: workspace.cardRadius,
-    backgroundColor: workspace.surface,
-  },
+  scheduleList: { gap: 12 },
   scheduleItem: {
-    minHeight: 58,
+    minHeight: 66,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 9,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.surfaceContainerHighest,
-    backgroundColor: workspace.surface,
+    borderWidth: 1,
+    borderColor: neutralSelection.edge,
+    borderRadius: 18,
+    backgroundColor: neutralSelection.surface,
     paddingHorizontal: 12,
     paddingVertical: 9,
+    boxShadow: neutralSelection.raisedShadow,
   },
   scheduleItemPressed: {
-    backgroundColor: palette.surfaceContainerLow,
-  },
-  scheduleItemLast: {
-    borderBottomWidth: 0,
+    boxShadow: neutralSelection.sunkenShadow,
+    transform: [{ scale: 0.985 }],
   },
   scheduleIndicator: {
     width: 3,
@@ -622,9 +616,11 @@ const styles = StyleSheet.create({
   emptySchedule: {
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: palette.surfaceContainerHighest,
-    borderRadius: 8,
+    borderColor: neutralSelection.edge,
+    borderRadius: 18,
+    backgroundColor: neutralSelection.surface,
     padding: 20,
+    boxShadow: neutralSelection.sunkenShadow,
   },
   emptyScheduleTitle: {
     color: palette.text,

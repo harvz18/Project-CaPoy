@@ -12,6 +12,7 @@ import {
 import { MerchantBottomNavigation } from '../components/MerchantBottomNavigation'
 import { MerchantWorkspaceHeader } from '../components/MerchantWorkspaceHeader'
 import type { MerchantPackageListing, MerchantServiceListing } from '../lib/merchant'
+import { neutralSelection } from '../theme/neumorphism'
 import type { MerchantHomeTab } from './16-MerchantHome'
 
 interface ProviderServicesScreenProps {
@@ -872,13 +873,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 16,
     borderWidth: 1,
-    borderColor: '#D8B9BE',
-    borderRadius: 8,
-    backgroundColor: '#FFF8F9',
+    borderColor: neutralSelection.edge,
+    borderRadius: 18,
+    backgroundColor: neutralSelection.surface,
     padding: 16,
     marginBottom: 18,
+    boxShadow: neutralSelection.raisedShadow,
   },
-  draftBannerPressed: { opacity: 0.82 },
+  draftBannerPressed: { boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.985 }] },
   draftCopy: { minWidth: 0, flex: 1 },
   draftTitle: {
     color: palette.text,

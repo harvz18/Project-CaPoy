@@ -14,7 +14,9 @@ import {
 import type { ServiceInformationValue } from './17-Step1ServiceListing'
 import type { ServicePricingValue } from './17.1-Step2Pricing'
 import type { ServicePackageValue } from './17.1.1-Step2AddPackage'
+import { MerchantWorkspaceHeader } from '../components/MerchantWorkspaceHeader'
 import { emptyCategoryDetails, summarizeCategoryDetails } from '../lib/service-category-details'
+import { neutralSelection } from '../theme/neumorphism'
 
 export type ReviewListingSection = 'serviceInformation' | 'pricing'
 
@@ -25,12 +27,13 @@ export interface ServiceListingReviewValue {
 }
 
 interface Step3ReviewListingsScreenProps {
+  hasUnreadNotifications?: boolean
   information?: ServiceInformationValue
   isPublishing?: boolean
   isSavingDraft?: boolean
   onBack?: () => void
   onEditSection?: (section: ReviewListingSection) => void
-  onOpenAccount?: () => void
+  onOpenNotifications?: () => void
   onPublish?: (value: ServiceListingReviewValue) => void
   onSaveDraft?: (value: ServiceListingReviewValue) => void
   pricing?: ServicePricingValue
@@ -65,13 +68,6 @@ const BackIcon = () => (
   </View>
 )
 
-const AccountIcon = () => (
-  <View style={styles.accountIcon}>
-    <View style={styles.accountHead} />
-    <View style={styles.accountShoulders} />
-  </View>
-)
-
 const PhotoPlaceholder = () => (
   <View style={styles.photoPlaceholder}>
     <View style={styles.placeholderFrame}>
@@ -100,12 +96,13 @@ const getPriceLabel = (model: ServicePricingValue['model']) => {
 }
 
 export const Step3ReviewListingsScreen: React.FC<Step3ReviewListingsScreenProps> = ({
+  hasUnreadNotifications = false,
   information = defaultInformation,
   isPublishing = false,
   isSavingDraft = false,
   onBack,
   onEditSection,
-  onOpenAccount,
+  onOpenNotifications,
   onPublish,
   onSaveDraft,
   pricing = defaultPricing,
@@ -168,31 +165,10 @@ export const Step3ReviewListingsScreen: React.FC<Step3ReviewListingsScreenProps>
 
   return (
     <View style={styles.screen}>
-      <View style={styles.topAppBar}>
-        <View style={[styles.topAppBarContent, isWide && styles.wideHorizontalPadding]}>
-          <Pressable
-            accessibilityLabel="Go back to pricing"
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={onBack}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-          >
-            <BackIcon />
-          </Pressable>
-
-          <Text style={styles.brand}>MULTIVENT</Text>
-
-          <Pressable
-            accessibilityLabel="Open account"
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={onOpenAccount}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.iconButtonPressed]}
-          >
-            <AccountIcon />
-          </Pressable>
-        </View>
-      </View>
+      <MerchantWorkspaceHeader
+        hasUnreadNotifications={hasUnreadNotifications}
+        onOpenNotifications={onOpenNotifications}
+      />
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -200,6 +176,16 @@ export const Step3ReviewListingsScreen: React.FC<Step3ReviewListingsScreenProps>
       >
         <View style={styles.reviewHeader}>
           <View style={[styles.sectionContent, isWide && styles.sectionContentWide]}>
+            <Pressable
+              accessibilityLabel="Go back to pricing"
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={onBack}
+              style={({ pressed }) => [styles.backButton, pressed && styles.backButtonPressed]}
+            >
+              <BackIcon />
+              <Text style={styles.backButtonText}>Back to pricing</Text>
+            </Pressable>
             <Text style={styles.title}>Review Your Service</Text>
             <Text style={styles.subtitle}>
               Confirm the service details before submitting them for review. Packages are managed separately.
@@ -355,55 +341,21 @@ export const Step3ReviewListingsScreen: React.FC<Step3ReviewListingsScreenProps>
 }
 
 const palette = {
-  background: '#FAF9F9',
-  border: '#E3E2E2',
-  headerBorder: '#DAC0C2',
+  background: neutralSelection.surface,
+  border: neutralSelection.edge,
   onPrimary: '#FFFFFF',
   placeholder: '#C6C6C7',
   primary: '#4E061A',
   primaryContainer: '#6B1E2E',
   secondary: '#5D5F5F',
-  surfaceContainerLow: '#F5F3F3',
+  surfaceContainerLow: '#E4E9ED',
   text: '#1B1C1C',
   white: '#FFFFFF',
 } as const
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.background },
-  topAppBar: {
-    zIndex: 20,
-    minHeight: 64,
-    justifyContent: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: palette.headerBorder,
-    backgroundColor: palette.background,
-  },
-  topAppBarContent: {
-    width: '100%',
-    maxWidth: 1024,
-    minHeight: 64,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-  },
   wideHorizontalPadding: { paddingHorizontal: 32 },
-  iconButton: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 20,
-  },
-  iconButtonPressed: { backgroundColor: palette.surfaceContainerLow, opacity: 0.7 },
-  brand: {
-    color: palette.primary,
-    fontSize: 22,
-    lineHeight: 28,
-    fontWeight: '700',
-    letterSpacing: -0.2,
-  },
   backIcon: { width: 24, height: 24, justifyContent: 'center' },
   backIconHead: {
     position: 'absolute',
@@ -422,43 +374,29 @@ const styles = StyleSheet.create({
     borderRadius: 1,
     backgroundColor: palette.primary,
   },
-  accountIcon: {
-    width: 24,
-    height: 24,
-    alignItems: 'center',
-    borderWidth: 1.7,
-    borderColor: palette.primary,
-    borderRadius: 12,
-  },
-  accountHead: {
-    position: 'absolute',
-    top: 4,
-    width: 7,
-    height: 7,
-    borderWidth: 1.5,
-    borderColor: palette.primary,
-    borderRadius: 4,
-  },
-  accountShoulders: {
-    position: 'absolute',
-    bottom: 3,
-    width: 14,
-    height: 7,
-    borderWidth: 1.5,
-    borderBottomWidth: 0,
-    borderColor: palette.primary,
-    borderTopLeftRadius: 7,
-    borderTopRightRadius: 7,
-  },
   scrollContent: { flexGrow: 1 },
   sectionContent: { width: '100%', maxWidth: 768, alignSelf: 'center', paddingHorizontal: 20 },
   sectionContentWide: { paddingHorizontal: 32 },
   reviewHeader: {
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
     backgroundColor: palette.background,
-    paddingVertical: 24,
+    paddingVertical: 20,
   },
+  backButton: {
+    alignSelf: 'flex-start',
+    minHeight: 38,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderWidth: 1,
+    borderColor: neutralSelection.edge,
+    borderRadius: 19,
+    backgroundColor: neutralSelection.surface,
+    paddingHorizontal: 10,
+    marginBottom: 14,
+    boxShadow: neutralSelection.raisedShadow,
+  },
+  backButtonPressed: { boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.98 }] },
+  backButtonText: { color: palette.primaryContainer, fontSize: 13, fontWeight: '700' },
   stepRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   stepDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.border },
   stepActive: { width: 32, height: 8, borderRadius: 4, backgroundColor: palette.primaryContainer },
@@ -472,11 +410,9 @@ const styles = StyleSheet.create({
   title: { color: palette.text, fontSize: 22, lineHeight: 28, fontWeight: '700' },
   subtitle: { color: palette.secondary, fontSize: 14, lineHeight: 20, marginTop: 4 },
   previewSection: {
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
-    backgroundColor: palette.surfaceContainerLow,
+    backgroundColor: palette.background,
     paddingTop: 16,
-    paddingBottom: 14,
+    paddingBottom: 22,
   },
   sectionTitle: {
     color: palette.text,
@@ -491,9 +427,10 @@ const styles = StyleSheet.create({
     height: 180,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 8,
+    borderColor: neutralSelection.edge,
+    borderRadius: 18,
     backgroundColor: palette.background,
+    boxShadow: neutralSelection.raisedShadow,
   },
   previewImage: { width: '100%', height: '100%' },
   photoPlaceholder: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
@@ -531,33 +468,36 @@ const styles = StyleSheet.create({
   carouselDots: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 8 },
   carouselDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.border },
   carouselDotActive: { backgroundColor: palette.primaryContainer },
-  summarySection: { flex: 1, backgroundColor: palette.background, paddingVertical: 24 },
+  summarySection: { flex: 1, backgroundColor: palette.background, paddingVertical: 20 },
   summaryCard: {
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 8,
+    borderColor: neutralSelection.edge,
+    borderRadius: 18,
     backgroundColor: palette.background,
+    boxShadow: neutralSelection.raisedShadow,
   },
   validationCard: {
     gap: 4,
     borderWidth: 1,
-    borderColor: '#E8BCC2',
-    borderRadius: 8,
-    backgroundColor: '#FFF3F4',
+    borderColor: neutralSelection.edge,
+    borderRadius: 14,
+    backgroundColor: neutralSelection.surface,
     marginTop: 12,
     padding: 14,
+    boxShadow: neutralSelection.sunkenShadow,
   },
   validationTitle: { color: palette.primaryContainer, fontSize: 13, lineHeight: 18, fontWeight: '700' },
   validationCopy: { color: palette.secondary, fontSize: 12, lineHeight: 18 },
   packageNote: {
     gap: 4,
     borderWidth: 1,
-    borderColor: '#D8B9BE',
-    borderRadius: 8,
-    backgroundColor: '#FFF8F9',
+    borderColor: neutralSelection.edge,
+    borderRadius: 14,
+    backgroundColor: neutralSelection.surface,
     marginTop: 12,
     padding: 14,
+    boxShadow: neutralSelection.sunkenShadow,
   },
   packageNoteTitle: { color: palette.primaryContainer, fontSize: 13, fontWeight: '700', lineHeight: 18 },
   packageNoteCopy: { color: palette.secondary, fontSize: 12, lineHeight: 18 },
@@ -570,7 +510,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   summaryRowBorder: { borderBottomWidth: 1, borderBottomColor: palette.border },
-  summaryRowPressed: { backgroundColor: palette.surfaceContainerLow },
+  summaryRowPressed: { backgroundColor: palette.surfaceContainerLow, boxShadow: neutralSelection.sunkenShadow },
   summaryCopy: { minWidth: 0, flex: 1 },
   summaryLabel: { color: palette.secondary, fontSize: 12, lineHeight: 16, marginBottom: 4 },
   summaryValue: { color: palette.text, fontSize: 14, lineHeight: 20, fontWeight: '500' },
@@ -579,8 +519,9 @@ const styles = StyleSheet.create({
     zIndex: 30,
     width: '100%',
     borderTopWidth: 1,
-    borderTopColor: palette.border,
+    borderTopColor: neutralSelection.edge,
     backgroundColor: palette.background,
+    boxShadow: '0 -5px 12px rgba(160, 171, 180, 0.25)',
   },
   footerContent: {
     width: '100%',
@@ -594,25 +535,25 @@ const styles = StyleSheet.create({
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: 8,
+    borderRadius: 24,
     backgroundColor: palette.primaryContainer,
     paddingHorizontal: 20,
     paddingVertical: 12,
   },
-  publishButtonPressed: { opacity: 0.8 },
+  publishButtonPressed: { boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.985 }] },
   publishButtonText: { color: palette.onPrimary, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   draftButton: {
     minHeight: 48,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 8,
+    borderColor: neutralSelection.edge,
+    borderRadius: 24,
     backgroundColor: palette.background,
     paddingHorizontal: 20,
     paddingVertical: 12,
   },
-  draftButtonPressed: { backgroundColor: palette.surfaceContainerLow },
+  draftButtonPressed: { boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.985 }] },
   draftButtonText: { color: palette.primaryContainer, fontSize: 16, lineHeight: 24, fontWeight: '600' },
   buttonDisabled: { opacity: 0.55 },
 })
