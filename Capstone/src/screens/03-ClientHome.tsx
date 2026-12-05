@@ -32,6 +32,7 @@ import type { HomeServiceRecommendation } from '../lib/home-recommendations'
 import { providerCardSummary } from '../lib/provider-card-summary'
 import type { ClientEventDraftSummary } from '../lib/planning'
 import { colors, workspace } from '../theme/tokens'
+import { neutralSelection } from '../theme/neumorphism'
 import type { BookingItem } from './11-BookingScreen'
 
 export type ClientHomeAction = 'newEvent' | 'vendors' | 'tasks'
@@ -77,7 +78,7 @@ export interface ClientHomeScreenProps {
 
 const QUICK_ACCESS_ITEMS = [
   { id: 'bookings', label: 'Bookings', image: require('../../images/Bookings.png'), iconScale: 1 },
-  { id: 'savedPlans', label: 'Saved Plans', image: require('../../images/Plans.png'), iconScale: 1.5 },
+  { id: 'savedPlans', label: 'Saved Plans', image: require('../../images/Saved.png'), iconScale: 1.1 },
   { id: 'favourites', label: 'Favourites', image: require('../../images/Favourites.png'), iconScale: 1.48 },
   { id: 'refunds', label: 'Refunds', image: require('../../images/Wallet.png'), iconScale: 1.45 },
 ] as const
@@ -602,8 +603,15 @@ export const ClientHomeScreen: React.FC<ClientHomeScreenProps> = ({
           ]}
         >
           <Animated.View style={[styles.referenceHero, { opacity: heroOpacity }]}>
+            <Image
+              accessibilityIgnoresInvertColors
+              pointerEvents="none"
+              resizeMode="cover"
+              source={require('../../images/Hero Ring.png')}
+              style={styles.heroBackgroundImage}
+            />
             <LinearGradient
-              colors={['#50101F', '#8A2944', '#C86A7D']}
+              colors={['rgba(12, 4, 7, 0.36)', 'rgba(93, 16, 37, 0.10)', 'rgba(12, 4, 7, 0.28)']}
               end={{ x: 1, y: 1 }}
               pointerEvents="none"
               start={{ x: 0, y: 0 }}
@@ -669,8 +677,8 @@ export const ClientHomeScreen: React.FC<ClientHomeScreenProps> = ({
 
         {notifications.some(isActionableDashboardNotification) || unreviewedBookings.length ? <View style={styles.referenceSection}>
           <DashboardAlerts notifications={notifications} onOpen={(notification) => onSelectNotification?.(notification)} onOpenAll={() => onOpenNotifications?.()} />
-          {unreviewedBookings.slice(0, 2).map((booking) => <Pressable key={booking.id} accessibilityRole="button" accessibilityLabel={`Review ${booking.name}`} onPress={() => onReviewBooking?.(booking)} style={styles.reviewReminder}>
-            <MaterialIcons name="rate-review" size={20} color="#6B1E2E" /><View style={styles.reviewReminderCopy}><Text style={styles.reviewReminderTitle}>Share your event experience</Text><Text numberOfLines={1} style={styles.reviewReminderText}>{booking.name} · Leave feedback</Text></View><MaterialIcons name="chevron-right" size={20} color="#6B1E2E" />
+          {unreviewedBookings.slice(0, 2).map((booking) => <Pressable key={booking.id} accessibilityRole="button" accessibilityLabel={`Review ${booking.name}`} onPress={() => onReviewBooking?.(booking)} style={({ pressed }) => [styles.reviewReminder, pressed && styles.reviewReminderPressed]}>
+            <View style={styles.reviewReminderIcon}><MaterialIcons name="rate-review" size={19} color="#6B1E2E" /></View><View style={styles.reviewReminderCopy}><Text style={styles.reviewReminderTitle}>Share your event experience</Text><Text numberOfLines={1} style={styles.reviewReminderText}>{booking.name} · Leave feedback</Text></View><MaterialIcons name="chevron-right" size={20} color="#6B1E2E" />
           </Pressable>)}
         </View> : null}
 
@@ -1140,7 +1148,9 @@ const palette = {
 
 const styles = StyleSheet.create({
   homeProviderFacts: { color: '#62585A', fontSize: 11, lineHeight: 15, marginTop: 3, paddingHorizontal: 9 },
-  reviewReminder: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 9, padding: 12, borderWidth: 1, borderColor: '#D8C7CB', borderRadius: 14, backgroundColor: '#FFFFFF', marginTop: 8 },
+  reviewReminder: { minHeight: 66, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 11, borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 18, backgroundColor: neutralSelection.surface, marginTop: 8, boxShadow: neutralSelection.raisedShadow },
+  reviewReminderPressed: { boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.985 }] },
+  reviewReminderIcon: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center', borderRadius: 19, backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.sunkenShadow },
   reviewReminderCopy: { flex: 1, minWidth: 0 },
   reviewReminderTitle: { color: '#201B1B', fontSize: 13, lineHeight: 18, fontWeight: '700' },
   reviewReminderText: { color: '#59636B', fontSize: 12, lineHeight: 17 },
@@ -1162,7 +1172,7 @@ const styles = StyleSheet.create({
   referenceTopSurface: {
     marginHorizontal: -14,
     paddingHorizontal: 14,
-    paddingBottom: 0,
+    paddingBottom: 14,
     backgroundColor: '#701B30',
   },
   referenceTopSurfaceWide: {
@@ -1368,9 +1378,11 @@ const styles = StyleSheet.create({
     minHeight: 158,
     position: 'relative',
     overflow: 'hidden',
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    borderRadius: 22,
     backgroundColor: colors.primaryLight,
+    boxShadow: '7px 7px 15px rgba(78, 6, 26, 0.46), inset 1px 1px 1px rgba(255, 255, 255, 0.16)',
   },
   heroVideo: {
     position: 'absolute',
@@ -1378,6 +1390,15 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
+  },
+  heroBackgroundImage: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
   },
   heroVideoOverlay: {
     position: 'absolute',
@@ -1447,7 +1468,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontWeight: '700',
   },
-  heroPlanButton: { minWidth: 170, height: 40, paddingBottom: 0 },
+  heroPlanButton: { minWidth: 170, height: 40, paddingBottom: 4 },
   referenceSection: {
     marginBottom: 18,
   },
@@ -1693,11 +1714,19 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   referenceSectionHeader: {
+    minHeight: 62,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
-    marginBottom: 8,
+    borderWidth: 1,
+    borderColor: neutralSelection.edge,
+    borderRadius: 18,
+    backgroundColor: neutralSelection.surface,
+    marginBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    boxShadow: neutralSelection.raisedShadow,
   },
   referenceSectionTitleCopy: {
     minWidth: 0,

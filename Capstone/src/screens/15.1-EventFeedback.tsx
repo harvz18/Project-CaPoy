@@ -1,5 +1,6 @@
 import { Text } from '../components/AppText'
 import React from 'react'
+import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import {
   KeyboardAvoidingView,
   Modal,
@@ -11,7 +12,9 @@ import {
   View,
 } from 'react-native'
 import type { BookingItem } from './11-BookingScreen'
+import { LuminousPillButton } from '../components/LuminousPillButton'
 import { completedFeedbackServices } from '../lib/event-feedback-eligibility'
+import { neutralSelection } from '../theme/neumorphism'
 
 export interface ServiceFeedbackValue {
   bookingId: string
@@ -142,10 +145,10 @@ export const EventFeedbackScreen: React.FC<EventFeedbackScreenProps> = ({
             onPress={onClose}
             style={({ pressed }) => [styles.headerButton, pressed && styles.pressed]}
           >
-            <Text style={styles.backIcon}>{'<'}</Text>
+            <MaterialIcons name="arrow-back" size={22} color={neutralSelection.selectedText} />
           </Pressable>
           <Text style={styles.headerTitle}>EVENT FEEDBACK</Text>
-          <View style={styles.headerButton} />
+          <View style={styles.headerSpacer} />
         </View>
       </View>
 
@@ -312,22 +315,20 @@ export const EventFeedbackScreen: React.FC<EventFeedbackScreenProps> = ({
           <Text style={styles.progressText}>
             {completedReviewCount} OF {totalReviewCount} RATINGS COMPLETED
           </Text>
-          <Pressable
+          <LuminousPillButton
             accessibilityLabel="Submit service feedback"
             accessibilityRole="button"
-            accessibilityState={{ busy: submitting, disabled: !canSubmit }}
             disabled={!canSubmit}
+            isFullWidth
+            isLoading={submitting}
+            loadingLabel="SUBMITTING..."
             onPress={handleSubmit}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              !canSubmit && styles.primaryButtonDisabled,
-              pressed && styles.primaryButtonPressed,
-            ]}
+            style={styles.submitButton}
+            textStyle={styles.submitButtonText}
+            tone="burgundyMatte"
           >
-            <Text style={styles.primaryButtonText}>
-              {submitting ? 'SUBMITTING...' : 'SUBMIT ALL FEEDBACK'}
-            </Text>
-          </Pressable>
+            SUBMIT ALL FEEDBACK
+          </LuminousPillButton>
         </View>
       </View>
 
@@ -368,20 +369,20 @@ export const EventFeedbackScreen: React.FC<EventFeedbackScreenProps> = ({
 }
 
 const palette = {
-  background: '#FFFFFF', border: '#DAC0C2', burgundy: '#6B1E2E', burgundyDark: '#4E061A',
+  background: neutralSelection.surface, border: neutralSelection.edge, burgundy: '#6B1E2E', burgundyDark: '#4E061A',
   error: '#BA1A1A', gold: '#D19A20', placeholder: '#777777', soft: '#F8EDEF',
-  surface: '#F9F9F9', text: '#1A1C1C',
+  surface: neutralSelection.surface, text: '#1A1C1C',
 } as const
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: palette.background },
-  topAppBar: { zIndex: 40, height: 64, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: palette.burgundyDark, backgroundColor: palette.burgundy },
+  topAppBar: { zIndex: 40, height: 64, justifyContent: 'center', backgroundColor: palette.burgundy, boxShadow: '0 4px 10px rgba(78, 6, 26, 0.32)' },
   topAppBarContent: { width: '100%', maxWidth: 700, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20 },
-  headerButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-  backIcon: { color: palette.background, fontSize: 25, lineHeight: 29, fontWeight: '500' },
-  headerTitle: { color: palette.background, fontSize: 12, lineHeight: 16, fontWeight: '700', letterSpacing: 1.2 },
+  headerButton: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', borderRadius: 20, backgroundColor: palette.burgundy, boxShadow: '3px 3px 7px rgba(44,3,15,0.58), -3px -3px 7px rgba(143,48,72,0.46)' },
+  headerSpacer: { width: 40, height: 40 },
+  headerTitle: { color: neutralSelection.selectedText, fontSize: 12, lineHeight: 16, fontWeight: '800', letterSpacing: 1.2 },
   content: { width: '100%', maxWidth: 700, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 24, paddingBottom: 154 },
-  eventCard: { borderWidth: 1, borderColor: palette.border, borderRadius: 14, backgroundColor: palette.soft, padding: 18 },
+  eventCard: { borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 20, backgroundColor: '#F5EDEF', padding: 18, boxShadow: neutralSelection.raisedShadow },
   eventEyebrow: { color: palette.burgundy, fontSize: 10, lineHeight: 14, fontWeight: '800', letterSpacing: 1.1 },
   eventName: { color: palette.text, fontSize: 22, lineHeight: 29, fontWeight: '700', marginTop: 4 },
   eventMeta: { color: palette.placeholder, fontSize: 13, lineHeight: 19, marginTop: 5 },
@@ -389,10 +390,10 @@ const styles = StyleSheet.create({
   title: { color: palette.burgundyDark, fontSize: 26, lineHeight: 34, fontWeight: '700', textAlign: 'center' },
   subtitle: { maxWidth: 560, color: palette.placeholder, fontSize: 15, lineHeight: 23, textAlign: 'center', marginTop: 8 },
   serviceList: { gap: 18 },
-  serviceCard: { borderWidth: 1, borderColor: palette.border, borderRadius: 16, backgroundColor: palette.background, padding: 18 },
-  coordinatorCard: { borderColor: palette.burgundy, backgroundColor: '#FFF9FA' },
+  serviceCard: { borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 20, backgroundColor: neutralSelection.surface, padding: 18, boxShadow: neutralSelection.raisedShadow },
+  coordinatorCard: { borderColor: '#DFC5CC', backgroundColor: '#F5EDEF' },
   serviceHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  categoryChip: { borderRadius: 999, backgroundColor: palette.soft, paddingHorizontal: 10, paddingVertical: 5 },
+  categoryChip: { borderRadius: 999, backgroundColor: neutralSelection.surface, paddingHorizontal: 10, paddingVertical: 5, boxShadow: neutralSelection.sunkenShadow },
   categoryChipText: { color: palette.burgundy, fontSize: 9, lineHeight: 13, fontWeight: '800', letterSpacing: 0.7 },
   serviceNumber: { color: palette.placeholder, fontSize: 9, lineHeight: 13, fontWeight: '700', letterSpacing: 0.7 },
   serviceName: { color: palette.text, fontSize: 20, lineHeight: 27, fontWeight: '700', marginTop: 14 },
@@ -403,27 +404,29 @@ const styles = StyleSheet.create({
   requiredLabel: { color: palette.burgundy, fontSize: 11, lineHeight: 15, fontWeight: '700' },
   optionalLabel: { color: palette.placeholder, fontSize: 11, lineHeight: 15, fontWeight: '600' },
   starRow: { flexDirection: 'row', alignItems: 'center' },
-  starButton: { minWidth: 40, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  starButton: { minWidth: 40, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 14 },
   star: { color: '#A6A6A6', fontSize: 32, lineHeight: 38 },
   starSelected: { color: palette.gold },
   ratingValue: { color: palette.placeholder, fontSize: 12, lineHeight: 18, marginLeft: 8 },
-  inputShell: { overflow: 'hidden', borderWidth: 1, borderColor: palette.border, borderRadius: 12, backgroundColor: palette.surface },
+  inputShell: { overflow: 'hidden', borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 14, backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.sunkenShadow },
   input: { minHeight: 112, color: palette.text, fontSize: 14, lineHeight: 21, paddingHorizontal: 14, paddingTop: 13, paddingBottom: 32 },
   characterCount: { position: 'absolute', right: 12, bottom: 9, color: palette.placeholder, fontSize: 10, lineHeight: 14 },
   errorText: { color: palette.error, fontSize: 12, lineHeight: 18, marginTop: 14 },
   privacyNote: { color: palette.placeholder, fontSize: 12, lineHeight: 18, marginTop: 16 },
-  footer: { position: 'absolute', right: 0, bottom: 0, left: 0, zIndex: 50, borderTopWidth: 1, borderTopColor: palette.border, backgroundColor: 'rgba(255,255,255,0.97)', paddingHorizontal: 20, paddingVertical: 13 },
+  footer: { position: 'absolute', right: 0, bottom: 0, left: 0, zIndex: 50, borderTopWidth: 1, borderTopColor: neutralSelection.edge, backgroundColor: 'rgba(233,237,240,0.97)', paddingHorizontal: 20, paddingVertical: 13, boxShadow: '0 -5px 12px rgba(160,171,180,0.2)' },
   footerContent: { width: '100%', maxWidth: 700, alignSelf: 'center' },
   progressText: { color: palette.placeholder, fontSize: 10, lineHeight: 14, fontWeight: '700', letterSpacing: 0.8, textAlign: 'center', marginBottom: 7 },
   primaryButton: { width: '100%', minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 28, backgroundColor: palette.burgundyDark, paddingHorizontal: 24, paddingVertical: 14 },
   primaryButtonDisabled: { opacity: 0.42 },
   primaryButtonPressed: { opacity: 0.88, transform: [{ scale: 0.99 }] },
   primaryButtonText: { color: palette.background, fontSize: 12, lineHeight: 16, fontWeight: '800', letterSpacing: 1.1, textAlign: 'center' },
+  submitButton: { minWidth: 0, paddingBottom: 0 },
+  submitButtonText: { fontSize: 12, lineHeight: 16, letterSpacing: 1.1 },
   successBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(26,28,28,0.55)', paddingHorizontal: 24 },
-  successCard: { width: '100%', maxWidth: 440, alignItems: 'center', borderRadius: 20, backgroundColor: palette.background, paddingHorizontal: 26, paddingVertical: 34 },
-  successIcon: { width: 82, height: 82, alignItems: 'center', justifyContent: 'center', borderRadius: 41, backgroundColor: palette.burgundy, marginBottom: 24 },
+  successCard: { width: '100%', maxWidth: 440, alignItems: 'center', borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 26, backgroundColor: neutralSelection.surface, paddingHorizontal: 26, paddingVertical: 34, boxShadow: neutralSelection.raisedShadow },
+  successIcon: { width: 82, height: 82, alignItems: 'center', justifyContent: 'center', borderRadius: 41, backgroundColor: palette.burgundy, marginBottom: 24, boxShadow: neutralSelection.selectedRaisedShadow },
   successCheck: { color: palette.background, fontSize: 34, lineHeight: 38, fontWeight: '800' },
   successTitle: { color: palette.burgundyDark, fontSize: 26, lineHeight: 34, fontWeight: '700', textAlign: 'center' },
   successCopy: { maxWidth: 460, color: palette.placeholder, fontSize: 15, lineHeight: 23, textAlign: 'center', marginTop: 9, marginBottom: 34 },
-  pressed: { opacity: 0.58 },
+  pressed: { boxShadow: 'inset 3px 3px 7px rgba(44,3,15,0.66), inset -3px -3px 7px rgba(143,48,72,0.46)', transform: [{ scale: 0.96 }] },
 })

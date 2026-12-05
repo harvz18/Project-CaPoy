@@ -26,6 +26,7 @@ import { hasMapTilerVenueMap, MapTilerVenueMap } from '../components/MapTilerVen
 import { colors } from '../theme/tokens'
 import { neutralSelection } from '../theme/neumorphism'
 import { animateOptionLayout, optionSelectionMotionDuration } from '../theme/option-motion'
+import { WEDDING_THEME_TAGS } from '../lib/wedding-themes'
 import {
   EVENT_BOOKING_LEAD_TIME_MESSAGE,
   isEventDateBookable,
@@ -102,7 +103,7 @@ const venueOptions = [
   },
 ]
 
-const weddingThemes = ['Minimalist', 'Rustic', 'Garden', 'Classic', 'Modern', 'Beach', 'Glam']
+const weddingThemes = WEDDING_THEME_TAGS
 const mapTilerKey = process.env.EXPO_PUBLIC_MAPTILER_API_KEY?.trim() ?? ''
 
 const bacolodVenueSuggestions: VenueMapValue[] = [
@@ -2395,7 +2396,7 @@ const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({ onChange, onC
                 return (
                   <View key={formatDateValue(candidate)} style={styles.calendarDayCell}>
                     <Pressable
-                      accessibilityLabel={`${monthNames[visibleMonthIndex]} ${day}, ${visibleYear}`}
+                      accessibilityLabel={`${monthNames[visibleMonthIndex]} ${day}, ${visibleYear}${today ? ', today' : ''}${selected ? ', selected event date' : ''}`}
                       accessibilityRole="button"
                       accessibilityState={{ disabled: !allowed, selected }}
                       disabled={!allowed}
@@ -2406,15 +2407,17 @@ const CalendarPickerModal: React.FC<CalendarPickerModalProps> = ({ onChange, onC
                       style={({ pressed }) => [
                         styles.calendarDayButton,
                         today && styles.calendarDayButtonToday,
-                        selected && styles.calendarDayButtonSelected,
                         !allowed && styles.calendarDayButtonDisabled,
+                        today && !selected && styles.calendarDayButtonTodayFaded,
+                        selected && styles.calendarDayButtonSelected,
                         pressed && allowed && styles.pressed,
                       ]}
                     >
                       <Text style={[
                         styles.calendarDayText,
-                        selected && styles.calendarDayTextSelected,
                         !allowed && styles.calendarDayTextDisabled,
+                        today && !selected && styles.calendarDayTextToday,
+                        selected && styles.calendarDayTextSelected,
                       ]}>
                         {day}
                       </Text>
@@ -2929,7 +2932,7 @@ const styles = StyleSheet.create({
   },
   calendarSheet: { maxWidth: 480, maxHeight: '86%' },
   timePickerSheet: { padding: 18 },
-  timePickerClose: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  timePickerClose: { position: 'absolute', top: -8, right: -8, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   timePickerEmpty: { color: palette.muted, fontSize: 12, lineHeight: 18, textAlign: 'center', marginBottom: 8 },
   pickerHeader: {
     flexDirection: 'row',
@@ -2938,7 +2941,7 @@ const styles = StyleSheet.create({
     gap: 16,
     marginBottom: 18,
   },
-  pickerHeaderCentered: { justifyContent: 'center' },
+  pickerHeaderCentered: { position: 'relative', minHeight: 28, justifyContent: 'center' },
   pickerTitle: {
     flex: 1,
     color: palette.text,
@@ -3014,14 +3017,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 18,
   },
-  calendarDayButtonToday: { borderWidth: 1, borderColor: '#C99AA4' },
+  calendarDayButtonToday: { borderWidth: 1, borderColor: 'rgba(78,6,26,0.34)', backgroundColor: palette.burgundy, boxShadow: 'inset 2px 2px 5px rgba(57,5,20,0.38), inset -2px -2px 5px rgba(255,222,231,0.18)' },
+  calendarDayButtonTodayFaded: { opacity: 0.56 },
   calendarDayButtonSelected: {
-    backgroundColor: palette.burgundy,
-    boxShadow: '3px 4px 7px rgba(43, 7, 18, 0.42), -3px -3px 6px rgba(255, 237, 243, 0.36), inset 1px 1px 1px rgba(255, 255, 255, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(107,30,46,0.34)',
+    backgroundColor: '#F7EEF0',
+    boxShadow: '4px 4px 9px rgba(107,30,46,0.28), -4px -4px 9px rgba(255,255,255,0.94)',
   },
   calendarDayButtonDisabled: { opacity: 0.32 },
   calendarDayText: { color: palette.text, fontSize: 13, lineHeight: 18, fontWeight: '600' },
-  calendarDayTextSelected: { color: palette.surface, fontWeight: '800' },
+  calendarDayTextToday: { color: 'rgba(255,255,255,0.9)', fontWeight: '800' },
+  calendarDayTextSelected: { color: palette.burgundy, fontWeight: '800' },
   calendarDayTextDisabled: { color: palette.muted },
   pickerColumns: {
     flexDirection: 'row',

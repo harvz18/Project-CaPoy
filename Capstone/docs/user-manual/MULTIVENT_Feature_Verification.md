@@ -2,7 +2,7 @@
 
 **Purpose:** Technical verification notes for the accompanying User Manual.  
 **Repository reviewed:** Capstone mobile application, web dashboard, Supabase migrations/functions, project configuration, and relevant supporting documentation.  
-**Review date:** 6 November 2026  
+**Review date:** 5 December 2026
 **Scope note:** This report identifies implemented source-backed functionality. It is not a production acceptance test or a claim that every feature has been exercised against every deployed environment.
 
 ## 1. Platform and access model
@@ -40,6 +40,7 @@
 | Client | Service configuration/snapshot | Service Details | src/screens/08-ServiceDetails.tsx; src/components/CategorySpecificServiceDetails.tsx; src/lib/service-category-details.ts | Implemented, category-dependent |
 | Client | Save plan/review/submit requests | Review Services / Payment | src/screens/07-SelectedSummary.tsx; src/screens/12-Payment.tsx; src/lib/planning.ts | Implemented |
 | Client | Booking details, provider replacement, event messaging | Event Details | src/screens/11.1-BookingDetails.tsx; src/lib/planning.ts; src/lib/messaging.ts | Implemented |
+| Client | Provider contract review, typed electronic signature, retained PDF certificate | Event Details / Provider Contract | src/screens/22.6-BookingContract.tsx; src/lib/booking-contracts.ts; 20261205035920_contract_signing_and_settlement_reminders.sql | Implemented; only when a provider has an active PDF contract |
 | Client | PayMongo checkout and status reconciliation | Payment sheet | src/screens/12-Payment.tsx; src/lib/planning.ts; PayMongo V16 edge functions/migrations | Implemented; processor environment-dependent |
 | Client | Cancellation/rescheduling and feedback | Event Details / Event Feedback | src/lib/merchant.ts; src/screens/15.1-EventFeedback.tsx; booking lifecycle migrations | Implemented where state permits |
 | Coordinator | Invitation/event workspace | Coordinator | src/screens/23-Coordinator.tsx; src/lib/coordinator.ts; database/19_event_coordinator_workspace.sql | Implemented |
@@ -49,7 +50,8 @@
 | Service Provider | Provider registration and pending approval | Provider sign-up / Pending Approval | src/screens/02.2-MerchantSignup.tsx; src/screens/02.2.1-PendingApproval.tsx; src/lib/auth.ts | Implemented |
 | Service Provider | Business/home/profile/operating hours | Provider Home/Profile/Operating Hours | src/screens/16-MerchantHome.tsx; src/screens/22-MerchantProfile.tsx; src/screens/22.1-OperatingHours.tsx | Implemented |
 | Service Provider | Service listing, price, packages, review | Provider Services/listing steps | src/screens/17-ProviderServices.tsx; src/screens/17-Step1ServiceListing.tsx; src/screens/17.1-Step2Pricing.tsx; src/screens/17.1.1-Step2AddPackage.tsx; src/screens/17.2-Step3ReviewListings.tsx | Implemented |
-| Service Provider | Availability and booking decisions | Availability / Booking Requests | src/screens/18-AvailabilityCalendar.tsx; src/screens/19-BookingRequest.tsx; src/screens/19.1-BookingRequest.tsx; src/lib/merchant.ts | Implemented |
+| Service Provider | Availability, booking decisions, and retained booking-contract retrieval | Availability / Booking Requests | src/screens/18-AvailabilityCalendar.tsx; src/screens/19-BookingRequest.tsx; src/screens/19.1-BookingRequest.tsx; src/screens/22.6-BookingContract.tsx; src/lib/merchant.ts | Implemented; contract access is participant-scoped |
+| Service Provider | Booking calendar, booking-linked tasks, and daily reminders | Availability / Provider Home | src/lib/provider-booking-calendar.ts; src/lib/provider-tasks.ts; 20261205033751_phase1_booking_management_completion.sql | Implemented; Asia/Manila schedule |
 | Service Provider | Catering food tasting/menu finalization | Booking Request Detail | src/lib/merchant.ts; V15 migrations and tests | Implemented for qualifying catering bookings |
 | Service Provider | Florist configuration | Provider listing editors | src/components/Florist*.tsx; src/lib/florist.ts | Implemented for florist category |
 | Service Provider | Photo/video packages/deliverables | Provider listing/event workflow | src/components/PhotoVideo*.tsx; src/lib/photo-video*.ts | Implemented for photography/videography category |
@@ -70,6 +72,8 @@
 - All required provider decisions, and a coordinator decision when a coordinator is required, are checked before payment eligibility.
 - PayMongo checkout creation/reconciliation is server-owned. Webhook processing remains the authoritative verification path, with return/poll reconciliation used to update the client experience.
 - The client sees marketplace totals and required payment amounts, not an exposed internal platform markup calculation.
+- When a provider has an active contract, the Client signs the booking-specific version before provider confirmation or payment. The retained PDF certificate records the typed signer name, explicit consent, signing time, booking/service summary, and contract version. This flow must not be described as a legal determination or a verified payment.
+- Daily direct-settlement reminders are limited to confirmed bookings on or after the event date with an unresolved provider balance. They are idempotent per recipient and Manila date, and they stop when the balance is recorded as settled or the booking is not eligible.
 
 ### Coordinator and Provider boundaries
 

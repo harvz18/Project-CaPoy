@@ -19,6 +19,7 @@ import { formatPeso } from '../lib/catalog'
 import { calculatePaymentBreakdown } from '../lib/pricing'
 import type { SavedPlanReview } from '../lib/planning'
 import { warningNotice } from '../theme/notices'
+import { neutralSelection } from '../theme/neumorphism'
 
 export interface EventSummaryDetails {
   churchWedding?: string
@@ -384,7 +385,9 @@ export const EventSummaryScreen: React.FC<EventSummaryScreenProps> = ({
       >
         <View style={styles.modalBackdrop}>
           <View accessibilityViewIsModal style={styles.modalCard}>
-            <MaterialCommunityIcons color={palette.burgundy} name="bookmark-outline" size={28} />
+            <View style={styles.modalIconShell}>
+              <MaterialCommunityIcons color={palette.burgundy} name="bookmark-outline" size={28} />
+            </View>
             <Text style={styles.modalTitle}>Save your event plan?</Text>
             <Text style={styles.modalCopy}>
               Your event details and selected services will remain editable. No provider booking request or availability reservation will be created.
@@ -446,7 +449,9 @@ export const EventSummaryScreen: React.FC<EventSummaryScreenProps> = ({
       >
         <View style={styles.modalBackdrop}>
           <View accessibilityViewIsModal style={styles.modalCard}>
-            <MaterialCommunityIcons color={palette.burgundy} name="send-check-outline" size={28} />
+            <View style={styles.modalIconShell}>
+              <MaterialCommunityIcons color={palette.burgundy} name="send-check-outline" size={28} />
+            </View>
             <Text style={styles.modalTitle}>Submit Booking Requests?</Text>
             <Text style={styles.modalCopy}>
               Your selected service providers will be notified. Payment will become available once all required providers have accepted your booking requests.
@@ -529,10 +534,10 @@ const ModalActions: React.FC<{
   onConfirm: () => void
 }> = ({ confirmLabel, disabled, onCancel, onConfirm }) => (
   <View style={styles.modalActions}>
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={onCancel} style={({ pressed }) => [styles.modalCancelButton, pressed && styles.buttonPressed]}>
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onCancel} style={({ pressed }) => [styles.modalCancelButton, pressed && styles.modalCancelButtonPressed]}>
       <Text style={styles.modalCancelText}>Cancel</Text>
     </Pressable>
-    <Pressable accessibilityRole="button" disabled={disabled} onPress={onConfirm} style={({ pressed }) => [styles.modalConfirmButton, disabled && styles.buttonDisabled, pressed && styles.buttonPressed]}>
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onConfirm} style={({ pressed }) => [styles.modalConfirmButton, disabled && styles.buttonDisabled, pressed && styles.modalConfirmButtonPressed]}>
       <Text style={styles.modalConfirmText}>{confirmLabel}</Text>
     </Pressable>
   </View>
@@ -659,14 +664,36 @@ const styles = StyleSheet.create({
   saveButtonPressed: { boxShadow: 'inset 3px 3px 7px rgba(160, 171, 180, 0.54), inset -3px -3px 7px rgba(255, 255, 255, 0.92)', transform: [{ scale: 0.99 }] },
   bookButtonPressed: { boxShadow: 'inset 3px 3px 7px rgba(44, 3, 15, 0.66), inset -3px -3px 7px rgba(143, 48, 72, 0.46)', transform: [{ scale: 0.99 }] },
   modalBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(32, 17, 22, 0.56)', padding: 24 },
-  modalCard: { width: '100%', maxWidth: 420, borderRadius: 18, backgroundColor: palette.surface, padding: 23 },
+  modalCard: {
+    width: '100%',
+    maxWidth: 420,
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.84)',
+    backgroundColor: neutralSelection.surface,
+    boxShadow: '8px 8px 18px rgba(62, 76, 86, 0.28), -8px -8px 18px rgba(255, 255, 255, 0.78)',
+    padding: 26,
+  },
+  modalIconShell: {
+    width: 52,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: 26,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.82)',
+    backgroundColor: neutralSelection.surface,
+    boxShadow: '4px 4px 9px rgba(156, 169, 180, 0.42), -4px -4px 9px rgba(255, 255, 255, 0.94)',
+  },
   modalTitle: { color: palette.text, fontSize: 20, lineHeight: 28, fontWeight: '800', marginTop: 14 },
   modalCopy: { color: palette.muted, fontSize: 14, lineHeight: 21, marginTop: 7 },
-  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 23 },
-  modalCancelButton: { minHeight: 42, justifyContent: 'center', paddingHorizontal: 15 },
+  modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 24 },
+  modalCancelButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: neutralSelection.surface, paddingHorizontal: 17, boxShadow: neutralSelection.sunkenShadow },
   modalCancelText: { color: palette.burgundy, fontSize: 14, lineHeight: 20, fontWeight: '800' },
-  modalConfirmButton: { minHeight: 42, alignItems: 'center', justifyContent: 'center', borderRadius: 21, backgroundColor: palette.burgundy, paddingHorizontal: 18 },
+  modalCancelButtonPressed: { boxShadow: 'inset 3px 3px 7px rgba(160, 171, 180, 0.54), inset -3px -3px 7px rgba(255, 255, 255, 0.92)', transform: [{ scale: 0.99 }] },
+  modalConfirmButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.20)', borderRadius: 22, backgroundColor: palette.burgundy, paddingHorizontal: 19, boxShadow: '5px 5px 11px rgba(78, 6, 26, 0.56), -5px -5px 11px rgba(181, 98, 121, 0.46)' },
   modalConfirmText: { color: palette.onBurgundy, fontSize: 14, lineHeight: 20, fontWeight: '800' },
+  modalConfirmButtonPressed: { boxShadow: 'inset 3px 3px 7px rgba(44, 3, 15, 0.66), inset -3px -3px 7px rgba(143, 48, 72, 0.46)', transform: [{ scale: 0.99 }] },
   serviceChooserBackdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(32, 17, 22, 0.42)' },
   serviceChooserSheet: { maxHeight: '78%', borderTopLeftRadius: 24, borderTopRightRadius: 24, backgroundColor: palette.surface, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 30 },
   serviceChooserHandle: { width: 38, height: 4, alignSelf: 'center', borderRadius: 2, backgroundColor: '#C9BEC1', marginBottom: 17 },

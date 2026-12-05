@@ -1880,6 +1880,26 @@ const recordFromPaymentContext = (value: unknown): Record<string, unknown> =>
     ? value as Record<string, unknown>
     : {}
 
+const paymentFunctionErrorMessage = async (error: unknown) => {
+  const context = error && typeof error === 'object'
+    ? (error as { context?: unknown }).context
+    : undefined
+  const response = context && typeof context === 'object'
+    ? context as { clone?: () => { json?: () => Promise<unknown> }; json?: () => Promise<unknown> }
+    : undefined
+  const readableResponse = typeof response?.clone === 'function' ? response.clone() : response
+  if (typeof readableResponse?.json === 'function') {
+    try {
+      const payload = recordFromPaymentContext(await readableResponse.json())
+      const message = textFromPaymentQuote(payload.error) || textFromPaymentQuote(payload.message)
+      if (message) return message
+    } catch {
+      // Fall through to the SDK's error message when the response is not JSON.
+    }
+  }
+  return toMessage(error)
+}
+
 const parsePaymentSettlementContextV14 = (value: unknown): V14PaymentSettlementContext => {
   const record = recordFromPaymentContext(value)
   const bank = recordFromPaymentContext(record.manualBankTransfer)
@@ -1998,7 +2018,7 @@ export const createMyPaymongoCheckoutV16 = async (value: {
     const { data, error } = await client.functions.invoke('paymongo-create-checkout', {
       body: value,
     })
-    if (error) return { ok: false, message: error.message }
+    if (error) return { ok: false, message: await paymentFunctionErrorMessage(error) }
     const record = recordFromPaymentContext(data)
     const checkoutUrl = textFromPaymentQuote(record.checkoutUrl)
     if (!checkoutUrl || !/^https:\/\/checkout\.paymongo\.com\//i.test(checkoutUrl)) {

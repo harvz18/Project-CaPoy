@@ -15,6 +15,7 @@ import {
   type VenueBookingRules,
 } from './service-category-details'
 import { providerTagsFromFacts } from './provider-tags'
+import { normalizeWeddingThemeTags, type WeddingThemeTag } from './wedding-themes'
 import type { FloristServiceConfiguration } from './florist'
 import {
   photoVideoBookingConfigurationFrom,
@@ -205,6 +206,7 @@ export interface CatalogService {
   rating: string
   reviewCount: number
   tags: string[]
+  weddingThemeTags?: WeddingThemeTag[]
 }
 
 // Keep the last successfully read marketplace list in memory.  A temporary
@@ -738,6 +740,9 @@ const fetchCatalogServicesUncached = async (
       rating: averageRating > 0 ? averageRating.toFixed(1) : 'New',
       reviewCount: reviewRatings.length,
       tags: providerTagsFromFacts(categoryName, summarizeCategoryDetails(categoryName, record.category_details)),
+      weddingThemeTags: categoryNameToId(categoryName) === 'venues'
+        ? normalizeWeddingThemeTags(normalizeCategoryDetails(categoryName, record.category_details).weddingThemeTags)
+        : [],
     } satisfies CatalogService
   })
 

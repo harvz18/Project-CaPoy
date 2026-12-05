@@ -1,4 +1,5 @@
 import { photoVideoPackageDraftsFrom } from './photo-video'
+import { normalizeWeddingThemeTags, WEDDING_THEME_TAGS } from './wedding-themes'
 
 export type ServiceCategoryKind =
   | 'attire'
@@ -800,6 +801,7 @@ export const serviceCategoryKind = (categoryName: string): ServiceCategoryKind =
 export const emptyCategoryDetails = (categoryName: string): ServiceCategoryDetails => ({
   kind: serviceCategoryKind(categoryName),
   schemaVersion: 1,
+  ...(serviceCategoryKind(categoryName) === 'venues' ? { weddingThemeTags: [] } : {}),
   ...(serviceCategoryKind(categoryName) === 'catering'
     ? { pricingBasis: 'per_person', pricingOptions: [] }
     : serviceCategoryKind(categoryName) === 'photography'
@@ -823,7 +825,10 @@ export const normalizeCategoryDetails = (
   const expectedKind = serviceCategoryKind(categoryName)
   const source = asObject(value)
   if (source.kind && source.kind !== expectedKind) return emptyCategoryDetails(categoryName)
-  return { ...emptyCategoryDetails(categoryName), ...source, kind: expectedKind, schemaVersion: 1 }
+  const normalized: ServiceCategoryDetails = { ...emptyCategoryDetails(categoryName), ...source, kind: expectedKind, schemaVersion: 1 }
+  return expectedKind === 'venues'
+    ? { ...normalized, weddingThemeTags: normalizeWeddingThemeTags(source.weddingThemeTags) }
+    : normalized
 }
 
 export const hasEnteredCategoryDetails = (value: unknown) => {
@@ -993,6 +998,11 @@ export const validateCategoryDetails = (
   }
 
   if (details.kind === 'venues') {
+    const venueThemes = normalizeWeddingThemeTags(details.weddingThemeTags)
+    if (venueThemes.length === 0) errors.push('Select at least one wedding theme tag for this venue.')
+    if (Array.isArray(details.weddingThemeTags) && venueThemes.length !== new Set(details.weddingThemeTags.filter((tag): tag is string => typeof tag === 'string').map((tag) => tag.trim().toLowerCase())).size) {
+      errors.push(`Wedding theme tags must use: ${WEDDING_THEME_TAGS.join(', ')}.`)
+    }
     const spaces = Array.isArray(details.spaces) ? details.spaces.map(asObject) : []
     if (spaces.length === 0) errors.push('Add at least one venue space or hall.')
     const spaceIds = spaces.map((space) => text(space.id)).filter(Boolean)
@@ -1428,6 +1438,7 @@ export const summarizeCategoryDetails = (
     }
   } else if (detail.kind === 'venues') {
     add('Venue type', text(detail.venueTypeOther) || text(detail.venueType))
+    add('Wedding themes', normalizeWeddingThemeTags(detail.weddingThemeTags).join(', '))
     add('Address', detail.address)
     const spaces = Array.isArray(detail.spaces) ? detail.spaces.map(asObject) : []
     add('Spaces / halls', spaces.map((space) => `${text(space.name)} (${number(space.capacity)} guests, ${number(space.areaSqm)} sqm)`).join(' · '))

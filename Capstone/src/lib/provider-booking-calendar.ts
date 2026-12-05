@@ -37,8 +37,10 @@ export const getProviderBookingCalendarDays = (
   const gridStart = new Date(month)
   gridStart.setDate(gridStart.getDate() - gridStart.getDay())
   const todayKey = providerBookingDateKey(todayValue)
+  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
+  const weekCount = Math.ceil((month.getDay() + daysInMonth) / 7)
 
-  return Array.from({ length: 42 }, (_, index) => {
+  return Array.from({ length: weekCount * 7 }, (_, index) => {
     const date = new Date(gridStart)
     date.setDate(gridStart.getDate() + index)
     const key = providerBookingDateKey(date)

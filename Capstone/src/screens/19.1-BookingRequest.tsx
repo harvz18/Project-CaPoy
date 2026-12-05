@@ -83,6 +83,7 @@ interface BookingRequestDetailsScreenProps {
   onFoodTastingResponse?: (value: ProviderFoodTastingResponseValue) => Promise<ProviderCompletionPaymentResult>
   onSubmitFoodTastingFinalMenu?: (value: ProviderFoodTastingFinalMenuValue) => Promise<ProviderCompletionPaymentResult>
   onMessageClient?: (request: MerchantBookingRequest) => void
+  onReviewBookingContract?: (bookingId: string) => void
   onSavePhotoVideoPreEventPlan?: (bookingId: string, plan: PhotoVideoPreEventPlan) => Promise<ProviderCompletionPaymentResult>
   onConfirmPhotoVideoPreEventPlan?: (bookingId: string) => Promise<ProviderCompletionPaymentResult>
   onSavePhotoVideoEventDayUpdate?: (bookingId: string, update: Record<string, unknown>) => Promise<ProviderCompletionPaymentResult>
@@ -261,6 +262,7 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
   onFoodTastingResponse,
   onSubmitFoodTastingFinalMenu,
   onMessageClient,
+  onReviewBookingContract,
   onSavePhotoVideoPreEventPlan,
   onConfirmPhotoVideoPreEventPlan,
   onSavePhotoVideoEventDayUpdate,
@@ -636,7 +638,10 @@ export const BookingRequestDetailsScreen: React.FC<BookingRequestDetailsScreenPr
                   {isConfirmed && service.initialPaymentVerified && typeof service.remainingServiceBalance === 'number' ? (
                     <Text style={styles.nextStepText}>Remaining direct balance: {formatPrice(service.remainingServiceBalance)}</Text>
                   ) : null}
-                  {isNew || isConfirmed ? <Text style={styles.contractPrerequisite}>Contract review and signing are required before confirmation. This step is not available or enforced yet.</Text> : null}
+                  {isNew || isConfirmed ? <>
+                    <Text style={styles.contractPrerequisite}>When this provider has an active contract, the client must sign it before confirmation or payment.</Text>
+                    {onReviewBookingContract ? <Pressable accessibilityRole="button" onPress={() => onReviewBookingContract(service.id)} style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}><Text style={styles.secondaryButtonText}>Review booking contract</Text></Pressable> : null}
+                  </> : null}
                   {isConfirmed && service.foodTastingWorkflow && ['scheduled', 'completed', 'final_menu_pending'].includes(service.foodTastingWorkflow.status) ? (
                     <Pressable accessibilityRole="button" accessibilityLabel={`Finalize menu for ${service.serviceName}`} disabled={!onSubmitFoodTastingFinalMenu || isProcessing} onPress={() => openFinalMenu(service)} style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed, (!onSubmitFoodTastingFinalMenu || isProcessing) && styles.disabled]}><Text style={styles.secondaryButtonText}>Review and finalize menu</Text></Pressable>
                   ) : null}

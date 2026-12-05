@@ -1,5 +1,5 @@
 type Fact = { label: string; value: string }
-const tagLabels = new Set(['Attire type', 'Service options', 'Intended for', 'Services offered', 'Catering types', 'Cuisine', 'Venue type', 'Specializations', 'Coordination services', 'Service types', 'Service type', 'Lighting types'])
+const tagLabels = new Set(['Attire type', 'Service options', 'Intended for', 'Services offered', 'Catering types', 'Cuisine', 'Venue type', 'Wedding themes', 'Specializations', 'Coordination services', 'Service types', 'Service type', 'Lighting types'])
 
 // Only use category and provider-entered category facts, never inferred claims.
 export const providerTagsFromFacts = (category: string, facts: readonly Fact[]): string[] => {

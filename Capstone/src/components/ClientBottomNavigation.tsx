@@ -12,6 +12,7 @@ import {
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import { LinearGradient } from 'expo-linear-gradient'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { neutralSelection } from '../theme/neumorphism'
 
 // `bookings` remains a first-class route in App.tsx. It is intentionally not
 // an action in the V12 floating navigation; clients can still reach it from
@@ -452,12 +453,10 @@ const styles = StyleSheet.create({
     bottom: 13,
     left: 0,
     borderRadius: 28,
-    backgroundColor: palette.white,
-    shadowColor: '#25141A',
-    shadowOffset: { width: 0, height: 5 },
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-    elevation: 9,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.86)',
+    backgroundColor: neutralSelection.surface,
+    boxShadow: '7px 7px 15px rgba(125, 137, 146, 0.34), -7px -7px 15px rgba(255, 255, 255, 0.92)',
   },
   navigationActions: {
     position: 'absolute',
@@ -483,7 +482,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   navItemPressed: {
-    opacity: 0.66,
+    opacity: 0.86,
     transform: [{ scale: 0.96 }],
   },
   navIconContainer: {
@@ -501,7 +500,8 @@ const styles = StyleSheet.create({
     width: activeHighlightWidth,
     height: 26,
     borderRadius: 13,
-    backgroundColor: 'rgba(107, 30, 46, 0.1)',
+    backgroundColor: '#F1E5E7',
+    boxShadow: 'inset 2px 2px 5px rgba(78, 6, 26, 0.20), inset -2px -2px 5px rgba(255, 255, 255, 0.84)',
   },
   inboxUnreadDot: {
     position: 'absolute',

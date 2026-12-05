@@ -24,10 +24,14 @@ const json = (body: Record<string, unknown>, status = 200) => new Response(JSON.
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-const messageFrom = (value: unknown, fallback: string) =>
-  value && typeof value === 'object' && typeof (value as { message?: unknown }).message === 'string'
-    ? (value as { message: string }).message
-    : fallback
+const messageFrom = (value: unknown, fallback: string) => {
+  if (!value || typeof value !== 'object') return fallback
+  const record = value as { code?: unknown; detail?: unknown; message?: unknown }
+  for (const candidate of [record.detail, record.message, record.code]) {
+    if (typeof candidate === 'string' && candidate.trim()) return candidate.trim()
+  }
+  return fallback
+}
 
 const parseMethods = (environment: 'test' | 'live') => {
   const configured = Deno.env.get('PAYMONGO_PAYMENT_METHOD_TYPES')
@@ -141,45 +145,59 @@ Deno.serve(async (request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   })
   try {
-    const paymongoResponse = await fetch('https://api.paymongo.com/v2/checkout_sessions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${btoa(`${paymongoSecret}:`)}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        data: {
-          attributes: {
-            cancel_url: configuredReturnUrl('PAYMONGO_CANCEL_URL'),
-            description: `MULTIVENT reservation for ${prepared.eventName ?? 'your event'}`,
-            line_items: [{
-              amount: prepared.amountCentavos,
-              currency: prepared.currency,
-              name: `MULTIVENT ${body.paymentType === 'full' ? 'full payment' : 'downpayment'}`,
-              quantity: 1,
-            }],
-            metadata: {
-              multivent_attempt_id: prepared.attemptId,
-              multivent_checkout_reference: prepared.checkoutReference,
-              multivent_event_id: body.eventId,
-              multivent_requested_payment_method: body.paymentMethod ?? 'legacy',
-            },
-            payment_method_types: body.paymentMethod
-              ? methodsForClientSelection(body.paymentMethod as ClientPaymentMethod, environment)
-              : parseMethods(environment),
-            reference_number: prepared.checkoutReference,
-            success_url: configuredReturnUrl('PAYMONGO_SUCCESS_URL'),
+    const paymongoHeaders = {
+      Authorization: `Basic ${btoa(`${paymongoSecret}:`)}`,
+      'Content-Type': 'application/json',
+    }
+    const checkoutPayload = JSON.stringify({
+      data: {
+        attributes: {
+          cancel_url: configuredReturnUrl('PAYMONGO_CANCEL_URL'),
+          description: `MULTIVENT reservation for ${prepared.eventName ?? 'your event'}`,
+          line_items: [{
+            amount: prepared.amountCentavos,
+            currency: prepared.currency,
+            name: `MULTIVENT ${body.paymentType === 'full' ? 'full payment' : 'downpayment'}`,
+            quantity: 1,
+          }],
+          metadata: {
+            multivent_attempt_id: prepared.attemptId,
+            multivent_checkout_reference: prepared.checkoutReference,
+            multivent_event_id: body.eventId,
+            multivent_requested_payment_method: body.paymentMethod ?? 'legacy',
           },
+          payment_method_types: body.paymentMethod
+            ? methodsForClientSelection(body.paymentMethod as ClientPaymentMethod, environment)
+            : parseMethods(environment),
+          reference_number: prepared.checkoutReference,
+          success_url: configuredReturnUrl('PAYMONGO_SUCCESS_URL'),
         },
-      }),
+      },
     })
+    let paymongoResponse = await fetch('https://api.paymongo.com/v2/checkout_sessions', {
+      method: 'POST',
+      headers: paymongoHeaders,
+      body: checkoutPayload,
+    })
+    // Some established PayMongo merchant accounts still expose hosted checkout
+    // creation only through the compatible V1 resource path.
+    if (paymongoResponse.status === 404) {
+      paymongoResponse = await fetch('https://api.paymongo.com/v1/checkout_sessions', {
+        method: 'POST',
+        headers: paymongoHeaders,
+        body: checkoutPayload,
+      })
+    }
     const payload = await paymongoResponse.json().catch(() => null) as Record<string, unknown> | null
     const resource = payload?.data as { id?: unknown; attributes?: { checkout_url?: unknown } } | undefined
     const checkoutSessionId = typeof resource?.id === 'string' ? resource.id : ''
     const checkoutUrl = typeof resource?.attributes?.checkout_url === 'string' ? resource.attributes.checkout_url : ''
     if (!paymongoResponse.ok || !checkoutSessionId || !/^https:\/\/checkout\.paymongo\.com\//i.test(checkoutUrl)) {
       const errors = Array.isArray(payload?.errors) ? payload.errors : []
-      const message = messageFrom(errors[0], 'PayMongo could not create a checkout session.')
+      const message = messageFrom(
+        errors[0],
+        messageFrom(payload, 'PayMongo could not create a checkout session.'),
+      )
       await admin.rpc('fail_paymongo_checkout_attempt_v16', {
         failure_message: message,
         target_attempt_id: prepared.attemptId,

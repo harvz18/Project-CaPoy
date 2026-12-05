@@ -22,6 +22,8 @@ export const ProviderTaskList: React.FC<{ events: EventOption[]; focusTaskId?: s
   const [eventId, setEventId] = React.useState('')
   const [title, setTitle] = React.useState('')
   const [dueDate, setDueDate] = React.useState('')
+  const [dueTime, setDueTime] = React.useState('09:00')
+  const [contactFollowUp, setContactFollowUp] = React.useState(false)
   const [eventPage, setEventPage] = React.useState(0)
   const requestRef = React.useRef(0)
   React.useEffect(() => {
@@ -52,13 +54,16 @@ export const ProviderTaskList: React.FC<{ events: EventOption[]; focusTaskId?: s
     if (!events.some((event) => event.id === eventId)) { setError('Choose a booking for this task.'); return }
     if (!title.trim() || title.trim().length > 240) { setError('Enter a task of up to 240 characters.'); return }
     if (!isValidProviderTaskDate(dueDate)) { setError('Enter a valid due date as YYYY-MM-DD.'); return }
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(dueTime)) { setError('Enter a valid due time as HH:MM.'); return }
     setBusy(true)
     setError('')
     setNotice('')
     try {
-      await createProviderTask(eventId, title.trim(), dueDate)
+      await createProviderTask(eventId, title.trim(), dueDate, dueTime, contactFollowUp)
       setTitle('')
       setDueDate('')
+      setDueTime('09:00')
+      setContactFollowUp(false)
       setEventId('')
       setShowForm(false)
       setNotice('Task added.')
@@ -96,6 +101,8 @@ export const ProviderTaskList: React.FC<{ events: EventOption[]; focusTaskId?: s
       </> : <Text style={styles.caption}>You need a booking before creating a task.</Text>}
       <Text style={styles.label}>TASK</Text><TextInput accessibilityLabel="Task description" value={title} onChangeText={setTitle} maxLength={240} placeholder="Contact supplier about this event" placeholderTextColor="#737C82" style={styles.input} />
       <Text style={styles.label}>DUE DATE</Text><TextInput accessibilityLabel="Task due date in year month day format" value={dueDate} onChangeText={setDueDate} placeholder="YYYY-MM-DD" placeholderTextColor="#737C82" maxLength={10} style={styles.input} />
+      <Text style={styles.label}>DUE TIME (MANILA)</Text><TextInput accessibilityLabel="Task due time in hour minute format" value={dueTime} onChangeText={setDueTime} placeholder="HH:MM" placeholderTextColor="#737C82" maxLength={5} style={styles.input} />
+      <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: contactFollowUp }} onPress={() => setContactFollowUp((value) => !value)} style={styles.followUpChoice}><MaterialIcons name={contactFollowUp ? 'check-box' : 'check-box-outline-blank'} size={22} color="#6B1E2E" /><Text style={styles.followUpText}>This is a contact follow-up</Text></Pressable>
       <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy || !events.length, busy }} disabled={busy || !events.length} onPress={() => void submit()} style={[styles.saveButton, (busy || !events.length) && styles.disabled]}><Text style={styles.saveText}>{busy ? 'Saving…' : 'Save task'}</Text></Pressable>
     </View> : null}
     {focusTaskId ? <Pressable accessibilityRole="button" onPress={onClearFocus}><Text style={styles.pageText}>Show all tasks</Text></Pressable> : <View style={styles.tabs}>{[false, true].map((value) => <Pressable key={String(value)} accessibilityRole="tab" accessibilityState={{ selected: completed === value, disabled: busy }} disabled={busy} onPress={() => { setCompleted(value); setPage(0); setNotice('') }} style={[styles.tab, completed === value && styles.tabSelected]}><Text style={[styles.tabText, completed === value && styles.tabTextSelected]}>{value ? 'Completed' : 'Open'}</Text></Pressable>)}</View>}
@@ -105,7 +112,7 @@ export const ProviderTaskList: React.FC<{ events: EventOption[]; focusTaskId?: s
       const canOpen = events.some((event) => event.id === task.eventId)
       return <View key={task.id} style={styles.row}>
         <Pressable accessibilityRole="checkbox" accessibilityLabel={`${task.completedAt ? 'Reopen' : 'Complete'} ${task.title}`} accessibilityState={{ checked: Boolean(task.completedAt), disabled: busy }} disabled={busy} onPress={() => void toggle(task)} style={styles.checkbox}><MaterialIcons name={task.completedAt ? 'check-box' : 'check-box-outline-blank'} size={23} color="#6B1E2E" /></Pressable>
-        <Pressable accessibilityRole="button" accessibilityLabel={`${task.title}, ${task.eventName}, due ${task.dueDate}${canOpen ? ', open booking' : ', booking unavailable'}`} disabled={!canOpen || busy} onPress={() => onOpenEvent(task.eventId)} style={styles.taskCopy}><Text numberOfLines={2} style={styles.taskTitle}>{task.title}</Text><Text numberOfLines={1} style={styles.taskMeta}>{task.eventName} · Due {task.dueDate}</Text>{!canOpen ? <Text style={styles.caption}>Booking unavailable</Text> : null}</Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={`${task.title}, ${task.eventName}, due ${task.dueDate}${task.dueAt ? ` at ${new Date(task.dueAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Manila' })}` : ''}${canOpen ? ', open booking' : ', booking unavailable'}`} disabled={!canOpen || busy} onPress={() => onOpenEvent(task.eventId)} style={styles.taskCopy}><Text numberOfLines={2} style={styles.taskTitle}>{task.contactFollowUp ? 'Follow up: ' : ''}{task.title}</Text><Text numberOfLines={1} style={styles.taskMeta}>{task.eventName} · Due {task.dueDate}{task.dueAt ? ` at ${new Date(task.dueAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Manila' })}` : ''}</Text>{!canOpen ? <Text style={styles.caption}>Booking unavailable</Text> : null}</Pressable>
         {canOpen ? <MaterialIcons name="chevron-right" size={20} color="#877274" /> : null}
       </View>
     })}</View>}
@@ -116,7 +123,7 @@ export const ProviderTaskList: React.FC<{ events: EventOption[]; focusTaskId?: s
 const styles = StyleSheet.create({
   section: { marginBottom: spacing.xl }, header: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 }, heading: { flex: 1 }, title: { color: workspace.text, ...workspace.sectionHeading }, caption: { color: workspace.secondary, fontSize: 12, lineHeight: 17 },
   addButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 }, addText: { color: '#6B1E2E', fontSize: 13, fontWeight: '700' },
-  form: { padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#CDD5D9', gap: 8, marginBottom: 12 }, label: { color: '#5D5F5F', fontSize: 12, fontWeight: '700', marginTop: 4 }, input: { minHeight: 44, borderWidth: 1, borderColor: '#AAB4B9', borderRadius: 10, color: '#1B1C1C', fontSize: 14, paddingHorizontal: 10 },
+  form: { padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#CDD5D9', gap: 8, marginBottom: 12 }, label: { color: '#5D5F5F', fontSize: 12, fontWeight: '700', marginTop: 4 }, input: { minHeight: 44, borderWidth: 1, borderColor: '#AAB4B9', borderRadius: 10, color: '#1B1C1C', fontSize: 14, paddingHorizontal: 10 }, followUpChoice: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8 }, followUpText: { color: '#1B1C1C', fontSize: 13 },
   eventChoices: { gap: 6 }, eventChoice: { maxWidth: 220, minHeight: 44, borderWidth: 1, borderColor: '#AAB4B9', borderRadius: 10, justifyContent: 'center', paddingHorizontal: 10 }, eventChoiceSelected: { borderColor: '#6B1E2E', backgroundColor: '#6B1E2E' }, eventChoiceText: { color: '#1B1C1C', fontSize: 12 }, eventChoiceTextSelected: { color: '#FFFFFF', fontWeight: '700' },
   saveButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#6B1E2E' }, saveText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
   tabs: { flexDirection: 'row', gap: 8, marginBottom: 8 }, tab: { minHeight: 40, paddingHorizontal: 14, justifyContent: 'center', borderRadius: 20, borderWidth: 1, borderColor: '#AAB4B9' }, tabSelected: { backgroundColor: '#6B1E2E', borderColor: '#6B1E2E' }, tabText: { color: '#5D5F5F', fontSize: 12, fontWeight: '700' }, tabTextSelected: { color: '#FFFFFF' },

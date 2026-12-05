@@ -2773,7 +2773,7 @@ test('in-progress client planning autosaves without forcing a draft over the lat
 
 test('new events and resumed drafts do not wait for a whole-workspace refresh', () => {
   const app = read('src/App.tsx')
-  const createStart = app.indexOf('const startNewClientEvent = () =>')
+  const createStart = app.indexOf('const startNewClientEvent = (preselectedDate?: string) =>')
   const resumeStart = app.indexOf('const resumeClientDraft = async (draftId: string) =>')
   const savedPlanStart = app.indexOf('const resumeSavedPlan = async (savedPlanId: string) =>')
   const createFlow = app.slice(createStart, resumeStart)

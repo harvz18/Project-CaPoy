@@ -49,6 +49,7 @@ interface BookingDetailsScreenProps {
   onFindAlternativeServices?: (service: NonNullable<BookingItem['services']>[number]) => void
   onMessageCoordinatorForEvent?: (eventId: string) => void
   onMessageProviderForBooking?: (bookingId: string) => void
+  onReviewBookingContract?: (bookingId: string) => void
   onRespondChurchProposal?: (approved: boolean, declineReason?: string) => Promise<BookingChangeActionResult>
   onLoadFoodTastingSlots?: (bookingId: string, useV15?: boolean) => Promise<CateringFoodTastingSlotsResult>
   onLoadFoodTastingRescheduleSlots?: (bookingId: string) => Promise<CateringFoodTastingSlotsResult>
@@ -319,6 +320,7 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
   onFindAlternativeServices,
   onMessageCoordinatorForEvent,
   onMessageProviderForBooking,
+  onReviewBookingContract,
   onRespondChurchProposal,
   onLoadFoodTastingSlots,
   onLoadFoodTastingRescheduleSlots,
@@ -816,7 +818,7 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
             accessibilityRole="button"
             hitSlop={8}
             onPress={onBack}
-            style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}
+            style={({ pressed }) => [styles.backButton, pressed && styles.neumorphicBurgundyPressed]}
           >
             <Text style={styles.backIcon}>{'\u2039'}</Text>
           </Pressable>
@@ -901,7 +903,7 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
             <View>
               <DetailRow label="EVENT VENUE" value={[booking.venue, booking.location].filter(Boolean).join(', ')} />
               {canOpenEventLocation({ address: booking.location || booking.venue, latitude: booking.venueLatitude, longitude: booking.venueLongitude }) ? (
-                <Pressable accessibilityLabel="View event venue on map" accessibilityRole="link" onPress={() => { void openEventLocation({ address: booking.location || booking.venue, latitude: booking.venueLatitude, longitude: booking.venueLongitude }) }} style={styles.eventVenueMapButton}>
+                <Pressable accessibilityLabel="View event venue on map" accessibilityRole="link" onPress={() => { void openEventLocation({ address: booking.location || booking.venue, latitude: booking.venueLatitude, longitude: booking.venueLongitude }) }} style={({ pressed }) => [styles.eventVenueMapButton, pressed && styles.neumorphicPressed]}>
                   <MaterialIcons color={palette.burgundy} name="map" size={17} />
                   <Text style={styles.eventVenueMapText}>View on map</Text>
                 </Pressable>
@@ -1253,6 +1255,17 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
                       <Text style={styles.serviceRecordLabel}>Agreement</Text>
                       <Text style={styles.serviceRecordValue}>{bookingAgreementLabel(service.status)}</Text>
                     </View>
+                    {onReviewBookingContract && !['cancelled', 'declined', 'rejected', 'expired'].includes(service.status) ? (
+                      <Pressable
+                        accessibilityLabel={`Review provider contract for ${service.serviceName}`}
+                        accessibilityRole="button"
+                        onPress={() => onReviewBookingContract(service.bookingId)}
+                        style={({ pressed }) => [styles.contractReviewButton, pressed && styles.serviceMessageButtonPressed]}
+                      >
+                        <MaterialIcons color={palette.burgundy} name="description" size={18} />
+                        <Text style={styles.serviceMessageButtonText}>Review provider contract</Text>
+                      </Pressable>
+                    ) : null}
                     <View style={styles.serviceRecordRow}>
                       <Text style={styles.serviceRecordLabel}>Scheduled</Text>
                       <Text style={styles.serviceRecordValue}>
@@ -2323,7 +2336,7 @@ const DetailRow: React.FC<DetailRowProps> = ({ label, last = false, price = fals
 )
 
 const palette = {
-  background: '#F9F9F9',
+  background: '#E9EDF0',
   border: '#E2E2E2',
   burgundy: '#6B1E2E',
   card: '#EEEEEE',
@@ -2345,6 +2358,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: palette.burgundy,
     backgroundColor: palette.burgundy,
+    boxShadow: '0 5px 12px rgba(78, 6, 26, 0.30)',
   },
   topAppBarContent: {
     width: '100%',
@@ -2360,8 +2374,14 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.18)',
     borderRadius: 20,
+    backgroundColor: palette.burgundy,
+    boxShadow: '3px 3px 7px rgba(44, 3, 15, 0.56), -3px -3px 7px rgba(143, 48, 72, 0.46)',
   },
+  neumorphicPressed: { boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.99 }] },
+  neumorphicBurgundyPressed: { boxShadow: 'inset 3px 3px 7px rgba(44, 3, 15, 0.66), inset -3px -3px 7px rgba(143, 48, 72, 0.46)', transform: [{ scale: 0.96 }] },
   backIcon: { color: palette.surface, fontSize: 32, lineHeight: 34, fontWeight: '300' },
   headerTitle: {
     flex: 1,
@@ -2387,12 +2407,10 @@ const styles = StyleSheet.create({
     height: 64,
     flexShrink: 0,
     borderRadius: 12,
-    backgroundColor: palette.card,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: neutralSelection.edge,
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.raisedShadow,
   },
   eventImagePlaceholder: { alignItems: 'center', justifyContent: 'center' },
   eventImageText: { color: palette.burgundy, fontSize: 24, lineHeight: 30, fontWeight: '700' },
@@ -2400,7 +2418,10 @@ const styles = StyleSheet.create({
   providerName: { color: palette.text, fontSize: 24, lineHeight: 32, fontWeight: '600', marginBottom: 4 },
   categoryBadge: {
     borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.20)',
     backgroundColor: palette.burgundy,
+    boxShadow: '4px 4px 9px rgba(78, 6, 26, 0.42), -3px -3px 7px rgba(255, 255, 255, 0.52)',
     paddingHorizontal: 12,
     paddingVertical: 5,
   },
@@ -2418,7 +2439,7 @@ const styles = StyleSheet.create({
     bottom: 16,
     left: 22,
     width: 2,
-    backgroundColor: palette.border,
+    backgroundColor: 'rgba(160, 171, 180, 0.48)',
   },
   timelineStep: { minHeight: 48, flexDirection: 'row', alignItems: 'flex-start' },
   stepOuter: {
@@ -2428,9 +2449,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: palette.background,
+    borderColor: neutralSelection.surface,
     borderRadius: 16,
-    backgroundColor: palette.background,
+    backgroundColor: neutralSelection.surface,
   },
   stepOuterPending: { borderColor: palette.border },
   stepComplete: {
@@ -2440,6 +2461,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 12,
     backgroundColor: palette.burgundy,
+    boxShadow: '3px 3px 7px rgba(78, 6, 26, 0.44), -3px -3px 7px rgba(255, 255, 255, 0.62)',
   },
   stepCheck: { color: palette.surface, fontSize: 15, lineHeight: 17, fontWeight: '800' },
   stepPending: { width: 16, height: 16, borderRadius: 8, backgroundColor: palette.border },
@@ -2450,18 +2472,14 @@ const styles = StyleSheet.create({
   stepCaption: { color: palette.muted, fontSize: 13, lineHeight: 18, marginTop: 2 },
   detailsCard: {
     borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 12,
-    backgroundColor: palette.card,
+    borderColor: neutralSelection.edge,
+    borderRadius: 18,
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.raisedShadow,
     padding: 24,
     marginBottom: 32,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
   },
-  eventVenueMapButton: { alignSelf: 'flex-start', alignItems: 'center', flexDirection: 'row', gap: 7, marginLeft: 16, marginTop: -4, marginBottom: 10 },
+  eventVenueMapButton: { alignSelf: 'flex-start', alignItems: 'center', flexDirection: 'row', gap: 7, borderRadius: 18, backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.sunkenShadow, marginLeft: 16, marginTop: -4, marginBottom: 10, paddingHorizontal: 10, paddingVertical: 7 },
   eventVenueMapText: { color: palette.burgundy, fontSize: 12, fontWeight: '800', textTransform: 'uppercase' },
   cardTitle: { color: palette.text, fontSize: 20, lineHeight: 25, fontWeight: '600', marginBottom: 16 },
   detailRow: {
@@ -2471,7 +2489,7 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingVertical: 13,
   },
-  detailRowBorder: { borderBottomWidth: 1, borderBottomColor: palette.border },
+  detailRowBorder: { borderBottomWidth: 1, borderBottomColor: 'rgba(255, 255, 255, 0.72)' },
   detailLabel: {
     color: palette.muted,
     fontSize: 12,
@@ -2513,10 +2531,10 @@ const styles = StyleSheet.create({
   churchResponseModal: { width: '100%', maxWidth: 520, borderRadius: 18, backgroundColor: palette.surface, padding: 20 },
   messageCoordinatorButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 9, backgroundColor: palette.burgundy, marginTop: 14, paddingHorizontal: 14 },
   messageCoordinatorButtonText: { color: palette.surface, fontSize: 12, lineHeight: 16, fontWeight: '700' },
-  eventPaymentCard: { borderWidth: 1, borderColor: '#D9C6CA', borderRadius: 12, backgroundColor: '#FFFCFC', padding: 20, marginBottom: 32 },
+  eventPaymentCard: { borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 18, backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.raisedShadow, padding: 20, marginBottom: 32 },
   eventPaymentHeading: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 },
   eventPaymentReference: { color: palette.muted, fontSize: 11, lineHeight: 16, marginTop: -11, marginBottom: 6 },
-  eventPaymentTotalRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, borderTopWidth: 1, borderTopColor: palette.border, marginTop: 10, paddingTop: 13 },
+  eventPaymentTotalRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, borderTopWidth: 1, borderTopColor: 'rgba(255, 255, 255, 0.72)', marginTop: 10, paddingTop: 13 },
   eventPaymentTotalLabel: { flex: 1, color: palette.text, fontSize: 12, lineHeight: 17, fontWeight: '700', letterSpacing: 0.3 },
   eventPaymentTotalValue: { color: palette.burgundy, fontSize: 16, lineHeight: 21, fontWeight: '700', textAlign: 'right' },
   eventPaymentRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginTop: 10 },
@@ -2546,9 +2564,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    borderColor: neutralSelection.edge,
+    borderRadius: 18,
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.raisedShadow,
     padding: 12,
   },
   serviceAccordionCard: {
@@ -2565,13 +2584,16 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 11,
   },
-  serviceAccordionHeaderPressed: { backgroundColor: '#F7F1F2' },
+  serviceAccordionHeaderPressed: { backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.sunkenShadow },
   serviceAccordionImage: {
     width: 44,
     height: 44,
     flexShrink: 0,
-    borderRadius: 9,
-    backgroundColor: palette.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.78)',
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.sunkenShadow,
   },
   serviceAccordionImageText: { color: palette.burgundy, fontSize: 17, fontWeight: '800' },
   serviceAccordionCopy: { minWidth: 0, flex: 1 },
@@ -2582,7 +2604,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 12,
     borderTopWidth: 1,
-    borderTopColor: palette.border,
+    borderTopColor: 'rgba(255, 255, 255, 0.72)',
+    backgroundColor: neutralSelection.surface,
     padding: 12,
   },
   serviceImage: {
@@ -2609,18 +2632,20 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8F1F3',
   },
   serviceMessageButtonPressed: { opacity: 0.82, transform: [{ scale: 0.96 }] },
+  contractReviewButton: { minHeight: 36, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 18, backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.raisedShadow, paddingHorizontal: 12, paddingVertical: 7 },
+  serviceMessageButtonText: { color: palette.burgundy, fontSize: 12, lineHeight: 17, fontWeight: '700' },
   serviceMeta: { color: palette.burgundy, fontSize: 13, lineHeight: 19, fontWeight: '600', marginTop: 3 },
   combinedPackageMeta: { color: palette.muted, fontSize: 12, lineHeight: 17, fontWeight: '600', marginTop: 3 },
-  serviceBookingRecord: { gap: 6, borderRadius: 9, backgroundColor: '#F7F1F2', marginTop: 11, padding: 11 },
+  serviceBookingRecord: { gap: 6, borderRadius: 13, backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.sunkenShadow, marginTop: 11, padding: 12 },
   serviceRecordRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 },
   serviceRecordLabel: { color: palette.muted, fontSize: 10, lineHeight: 15, fontWeight: '600' },
   serviceRecordValue: { minWidth: 0, flex: 1, color: palette.text, fontSize: 10, lineHeight: 15, fontWeight: '700', textAlign: 'right' },
-  servicePackageCard: { gap: 5, borderWidth: 1, borderColor: '#E5D9DC', borderRadius: 9, marginTop: 10, padding: 11 },
+  servicePackageCard: { gap: 5, borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 13, backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.sunkenShadow, marginTop: 10, padding: 11 },
   servicePackageName: { color: palette.text, fontSize: 13, lineHeight: 18, fontWeight: '700' },
   servicePackageDescription: { color: palette.muted, fontSize: 11, lineHeight: 16 },
   servicePackageInclusion: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   servicePackageInclusionText: { minWidth: 0, flex: 1, color: palette.text, fontSize: 10, lineHeight: 15 },
-  servicePaymentSummary: { gap: 5, borderTopWidth: 1, borderTopColor: palette.border, marginTop: 10, paddingTop: 9 },
+  servicePaymentSummary: { gap: 5, borderTopWidth: 1, borderTopColor: 'rgba(255, 255, 255, 0.72)', marginTop: 10, paddingTop: 9 },
   servicePaymentRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   servicePaymentLabel: { flex: 1, color: palette.muted, fontSize: 9, lineHeight: 13, fontWeight: '700', letterSpacing: 0.25 },
   servicePaymentValue: { color: palette.text, fontSize: 11, lineHeight: 15, fontWeight: '600', textAlign: 'right' },
@@ -2631,8 +2656,11 @@ const styles = StyleSheet.create({
   legacyBookingNoteLabel: { color: palette.burgundy, fontSize: 9, fontWeight: '700', letterSpacing: 0.5, lineHeight: 14 },
   legacyBookingNoteText: { color: palette.text, fontSize: 11, lineHeight: 16, marginTop: 3 },
   serviceStatus: {
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.72)',
     borderRadius: 10,
     backgroundColor: '#FFF1D9',
+    boxShadow: '2px 2px 5px rgba(156, 169, 180, 0.24), -2px -2px 5px rgba(255, 255, 255, 0.78)',
     paddingHorizontal: 7,
     paddingVertical: 3,
   },
@@ -2649,18 +2677,14 @@ const styles = StyleSheet.create({
   paymentDock: {
     width: '100%',
     borderTopWidth: 1,
-    borderTopColor: palette.border,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    backgroundColor: palette.surface,
+    borderTopColor: 'rgba(255, 255, 255, 0.84)',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    backgroundColor: neutralSelection.surface,
     paddingHorizontal: 20,
     paddingTop: 10,
     paddingBottom: 12,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 5,
-    elevation: 8,
+    boxShadow: '0 -6px 14px rgba(156, 169, 180, 0.28)',
   },
   paymentDockContent: {
     width: '100%',
@@ -2680,10 +2704,10 @@ const styles = StyleSheet.create({
   paymentReadyNotice: { display: 'none' },
   paymentReadyText: { color: '#145133', flex: 1, fontSize: 12, lineHeight: 17, fontWeight: '700' },
   paymentNotice: { color: palette.muted, fontSize: 11, lineHeight: 17 },
-  paymentActionButton: { minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 10, backgroundColor: palette.burgundy, paddingHorizontal: 16, paddingVertical: 14 },
+  paymentActionButton: { minHeight: 56, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.20)', borderRadius: 28, backgroundColor: palette.burgundy, boxShadow: '5px 5px 11px rgba(78, 6, 26, 0.56), -5px -5px 11px rgba(181, 98, 121, 0.46)', paddingHorizontal: 16, paddingVertical: 14 },
   paymentActionButtonConfirmed: { backgroundColor: '#145133', opacity: 1 },
   paymentActionButtonDisabled: { opacity: 0.62 },
-  paymentActionButtonPressed: { opacity: 0.9, transform: [{ scale: 0.98 }] },
+  paymentActionButtonPressed: { boxShadow: 'inset 3px 3px 7px rgba(44, 3, 15, 0.66), inset -3px -3px 7px rgba(143, 48, 72, 0.46)', transform: [{ scale: 0.98 }] },
   paymentActionButtonText: { color: palette.surface, fontSize: 15, lineHeight: 20, fontWeight: '800' },
   paymentCancelButton: { minHeight: 40, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 9 },
   paymentCancelButtonText: { color: palette.burgundy, fontSize: 13, lineHeight: 18, fontWeight: '700' },
@@ -2731,10 +2755,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     letterSpacing: 1.1,
   },
-  tastingCard: { gap: 9, borderRadius: 10, backgroundColor: '#F8F0F1', padding: 11, marginTop: 12 },
+  tastingCard: { gap: 9, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.72)', borderRadius: 14, backgroundColor: '#F8F0F1', boxShadow: '4px 4px 9px rgba(156, 169, 180, 0.30), -4px -4px 9px rgba(255, 255, 255, 0.72)', padding: 12, marginTop: 12 },
   tastingWarningCard: { borderWidth: 1, borderColor: warningNotice.border, backgroundColor: warningNotice.background },
   tastingHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 9 },
-  tastingIcon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: '#F0DDE1' },
+  tastingIcon: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.sunkenShadow },
   tastingWarningIcon: { backgroundColor: 'rgba(186, 26, 26, 0.06)' },
   tastingCopy: { minWidth: 0, flex: 1 },
   tastingTitle: { color: palette.text, fontSize: 13, lineHeight: 18, fontWeight: '700' },
@@ -2742,9 +2766,9 @@ const styles = StyleSheet.create({
   tastingLocation: { color: palette.text, fontSize: 11, lineHeight: 16, fontWeight: '600' },
   tastingNote: { color: palette.muted, fontSize: 10, lineHeight: 15 },
   tastingActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
-  tastingPrimaryButton: { minHeight: 36, alignItems: 'center', justifyContent: 'center', borderRadius: 8, backgroundColor: palette.burgundy, paddingHorizontal: 11 },
+  tastingPrimaryButton: { minHeight: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.20)', borderRadius: 18, backgroundColor: palette.burgundy, boxShadow: '4px 4px 9px rgba(78, 6, 26, 0.42), -3px -3px 7px rgba(255, 255, 255, 0.52)', paddingHorizontal: 11 },
   tastingPrimaryText: { color: palette.surface, fontSize: 10, lineHeight: 14, fontWeight: '700' },
-  tastingSecondaryButton: { minHeight: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#D9C6CA', borderRadius: 8, paddingHorizontal: 11 },
+  tastingSecondaryButton: { minHeight: 36, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 18, backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.sunkenShadow, paddingHorizontal: 11 },
   tastingSecondaryText: { color: palette.burgundy, fontSize: 10, lineHeight: 14, fontWeight: '700' },
   tastingBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(31, 20, 23, 0.55)', padding: 16 },
   tastingModal: { width: '100%', maxWidth: 560, maxHeight: '92%', borderRadius: 18, backgroundColor: palette.surface, padding: 20 },

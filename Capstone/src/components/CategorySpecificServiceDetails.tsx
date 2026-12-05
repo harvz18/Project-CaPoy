@@ -37,6 +37,7 @@ const presets = {
   cuisines: ['Filipino', 'Western', 'Chinese', 'Japanese', 'Korean', 'Italian', 'Mixed', 'Other'],
   dietary: ['Vegetarian', 'Vegan', 'Halal', 'Gluten-Free', 'Other'],
   venueTypes: ['Function Hall', 'Ballroom', 'Hotel', 'Resort', 'Garden', 'Estate', 'Restaurant', 'Rooftop', 'Outdoor Venue', 'Other'],
+  weddingThemes: ['Minimalist', 'Rustic', 'Garden', 'Classic', 'Modern', 'Beach', 'Glam'],
   specializations: ['Wedding', 'Birthday', 'Debut', 'Corporate', 'Anniversary', 'Other'],
   coordinationTypes: ['Full Event Coordination', 'Planning & Coordination', 'Partial Coordination', 'On-the-Day Coordination'],
   soundTypes: ['Sound System', 'Lighting', 'Sound + Lights', 'Stage Setup', 'LED Wall', 'Full Technical Package', 'Other'],
@@ -821,6 +822,7 @@ export const CategorySpecificServiceDetails: React.FC<Props> = ({ categoryName, 
         <Section title="Venue">
           <ChoiceField label="Venue Type" onChange={(next) => set('venueType', next)} options={presets.venueTypes} value={textValue(details.venueType)} />
           {details.venueType === 'Other' ? <TextField label="Custom Venue Type" onChange={(next) => set('venueTypeOther', next)} value={details.venueTypeOther} /> : null}
+          <ChoiceField label="Wedding Theme Tags" multiple onChange={(next) => set('weddingThemeTags', next)} options={presets.weddingThemes} value={asList(details.weddingThemeTags)} />
           <TextField label="Complete Address" onChange={(next) => set('address', next)} placeholder="Search or enter the venue address" value={details.address} />
           <View style={styles.twoColumns}>
             <NumberField label="Latitude (optional)" min={-90} onChange={(next) => set('latitude', next)} value={details.latitude} />

@@ -587,6 +587,33 @@ This manual describes the features implemented in the current source code. Contr
 
 ---
 
+### A.8.8 Review and sign a provider contract when required
+
+**Description:** A provider may publish a PDF contract for a service. When a contract is active, MULTIVENT requires the Client to review and electronically sign that exact version before the provider can confirm the booking or the Client can begin payment.
+
+**Procedure:**
+
+1. Open **Bookings** and select the relevant event.
+2. Expand the booked service and select **Review provider contract**.
+3. Select **View contract** or **Download contract** and review the provider PDF.
+4. In the MULTIVENT mobile app, type the name used to sign, select the explicit agreement checkbox, and select **Sign and save agreement**.
+5. After the signature is recorded, use **View signature certificate** or **Download certificate** when a retained copy is needed.
+
+**Expected Result:** MULTIVENT retains the booking-specific provider contract version, typed signer name, consent, timestamp, and PDF signature certificate. The Client and the matching Service Provider can retrieve the retained copy from their booking views. A later provider upload does not replace the version retained for that signed booking. The screen does not itself determine legal enforceability.
+
+### A.8.9 Provider calendar tasks and reminders
+
+**Description:** Providers can use Booking Requests and their provider task list to organize current work. Daily reminders use Asia/Manila dates and do not create financial verification records.
+
+**Procedure:**
+
+1. Open **Booking Requests** to review active requests and the provider calendar.
+2. Add a task with a due date and time, optionally linking it to an eligible booking and marking a contact follow-up.
+3. Complete the task when the work is finished.
+4. For a confirmed booking with an unpaid direct provider balance on or after the event date, record direct settlement only after payment is actually received.
+
+**Expected Result:** Daily provider reminders cover pending requests, imminent schedules, and overdue tasks. Separate direct-settlement reminders stop once the remaining balance is recorded as settled, or the booking is no longer eligible. A reminder is not proof of a verified gateway payment.
+
 ## A.9 Troubleshooting
 
 | Problem | Possible Cause | Recommended Solution |
@@ -597,6 +624,7 @@ This manual describes the features implemented in the current source code. Contr
 | No services are shown | The selected category may have no active/live services, the data connection may be delayed, or filters are restrictive. | Use **Retry**, clear filters, confirm internet access, and try the category again. |
 | Cannot continue after selecting a coordinator | A coordinator is required because the event was configured to use one. | Select an available coordinator, then return to the planning flow. |
 | Cannot confirm payment | One or more providers or the required coordinator have not accepted yet. | Open Event Details, review the request statuses, and wait for the remaining authorized responses. |
+| Payment or provider acceptance is blocked by a contract | The provider has an active booking contract that has not been signed for that service. | Open the booked service, select **Review provider contract**, read the PDF, enter the signer name, confirm consent, and save the agreement. |
 | Payment remains pending after checkout | The processor return/webhook verification has not completed, or the payment failed. | Wait briefly on Event Details for the automatic status check. If the attempt failed, use **Retry payment** when shown. Do not create a duplicate event. |
 | A provider declined a request | The provider cannot accept the requested booking. | In Event Details, select **Find alternate service**, compare an alternative, confirm the change, and send the replacement request. |
 | Food-tasting finalization is unavailable | The booking is not an accepted food-tasting catering booking or its required schedule state has not been reached. | Review the accepted booking and food-tasting status. The provider should use the available attendance/schedule/finalization actions only when they appear. |

@@ -38,6 +38,7 @@ import { customerPriceFromProviderPrice } from '../lib/pricing'
 import { compareProviderRecommendationOrder } from '../lib/home-recommendations'
 import { providerCardSummary } from '../lib/provider-card-summary'
 import { calculateCateringPrice, getCateringPricingOptions } from '../lib/service-category-details'
+import { venueMatchesWeddingThemes } from '../lib/wedding-themes'
 import type { ReviewedService } from '../lib/reviewed-services'
 import type { AssignedCoordinatorSummary, SelectedSummaryService } from './07-SelectedSummary'
 
@@ -57,6 +58,7 @@ interface CategoryBrowseScreenProps {
   showFavoritesOnly?: boolean
   addableCategories?: ServiceCategoryOption[]
   eventGuestCount?: number
+  weddingThemes?: readonly string[]
   hasBudget?: boolean
   mode?: 'explore' | 'planning'
   services?: CatalogService[]
@@ -247,6 +249,15 @@ const ServiceSectionList: React.FC<React.PropsWithChildren<{ horizontal: boolean
   <View style={styles.verticalServiceList}>{children}</View>
 )
 
+// Keep storage and matching tied to the canonical category names while using
+// concise client-facing labels in the marketplace.
+const marketplaceCategoryLabel = (categoryName: string) => {
+  const categoryId = categoryNameToId(categoryName)
+  if (categoryId === 'venues') return 'Venue'
+  if (categoryId === 'eventOrganizers') return 'Event Coordinator'
+  return categoryName
+}
+
 export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
   catalogLoadStatus,
   blurTarget,
@@ -259,6 +270,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
   showFavoritesOnly = false,
   addableCategories = [],
   eventGuestCount = 0,
+  weddingThemes,
   mode = 'planning',
   services = [],
   selectedServiceCount = 0,
@@ -763,6 +775,12 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
       return false
     }
 
+    if (
+      !isExploreMode
+      && vendor.categoryId === 'venues'
+      && !venueMatchesWeddingThemes(vendor.weddingThemeTags, weddingThemes)
+    ) return false
+
     if (!normalizedQuery) return true
 
     return (
@@ -832,7 +850,17 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
     && visibleVendors.some((vendor) => categoryBudgetForVendor(vendor) > 0)
   const hasBackendRecommendationOrder = sortMode === 'recommended'
     && visibleVendors.some((vendor) => vendor.budgetRecommendation?.order != null)
-  const vendorSections = isPlanningCategoryBrowse && hasBackendRecommendationOrder
+  const coordinatorVendors = visibleVendors.filter((vendor) => vendor.kind === 'coordinator')
+  const serviceVendors = visibleVendors.filter((vendor) => vendor.kind !== 'coordinator')
+  const showCoordinatorSection = isExploreMode
+    && activeExploreTab === 'explore'
+    && selectedExploreCategory === 'All'
+  const vendorSections = showCoordinatorSection
+    ? [
+      { horizontal: true, id: 'coordinators', label: 'Coordinators', vendors: coordinatorVendors },
+      { horizontal: false, id: 'all-services', label: '', vendors: serviceVendors },
+    ].filter((section) => section.vendors.length > 0)
+    : isPlanningCategoryBrowse && hasBackendRecommendationOrder
     ? [{ horizontal: true, id: 'recommended', label: 'Services', vendors: visibleVendors }]
     : isPlanningCategoryBrowse
     ? hasStepTwoCategoryBudget
@@ -929,7 +957,11 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
               accessibilityRole="button"
               hitSlop={8}
               onPress={onBack}
-              style={({ pressed }) => [styles.headerButton, pressed && styles.headerButtonPressed]}
+              style={({ pressed }) => [
+                styles.headerButton,
+                styles.headerButtonNeumorphic,
+                pressed && styles.headerButtonNeumorphicPressed,
+              ]}
             >
               <Text style={styles.backIcon}>{'\u2039'}</Text>
             </Pressable>
@@ -996,7 +1028,11 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
             accessibilityRole="tab"
             accessibilityState={{ selected: activeExploreTab === 'explore' }}
             onPress={() => setActiveExploreTab('explore')}
-            style={[styles.exploreTab, activeExploreTab === 'explore' && styles.exploreTabActive]}
+            style={({ pressed }) => [
+              styles.exploreTab,
+              activeExploreTab === 'explore' && styles.exploreTabActive,
+              pressed && styles.exploreTabPressed,
+            ]}
           >
             <Text style={[styles.exploreTabText, activeExploreTab === 'explore' && styles.exploreTabTextActive]}>Explore</Text>
           </Pressable>
@@ -1007,7 +1043,11 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
               setActiveExploreTab('reviewed')
               onRefreshReviewedServices?.()
             }}
-            style={[styles.exploreTab, activeExploreTab === 'reviewed' && styles.exploreTabActive]}
+            style={({ pressed }) => [
+              styles.exploreTab,
+              activeExploreTab === 'reviewed' && styles.exploreTabActive,
+              pressed && styles.exploreTabPressed,
+            ]}
           >
             <Text style={[styles.exploreTabText, activeExploreTab === 'reviewed' && styles.exploreTabTextActive]}>Reviewed</Text>
           </Pressable>
@@ -1159,15 +1199,16 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
                 && activeSelectedCategoryIds.has(categoryId as CatalogCategoryId)
               const isIncludedInVenuePackage = categoryId === 'catering' && cateringIncludedInVenuePackage
               const serviceCount = marketplaceCategoryCounts.get(categoryId) ?? 0
+              const optionLabel = marketplaceCategoryLabel(option.name)
 
               return (
                 <Pressable
                   key={option.id}
                   accessibilityLabel={isCompleted
-                    ? `Show ${option.name} services. A service is selected for this category.`
+                    ? `Show ${optionLabel} services. A service is selected for this category.`
                     : isIncludedInVenuePackage
-                      ? `Show ${option.name} services. Included in Venue Package; no standalone caterer is selected.`
-                    : `Show ${option.name} services. ${serviceCount} eligible services.`}
+                      ? `Show ${optionLabel} services. Included in Venue Package; no standalone caterer is selected.`
+                    : `Show ${optionLabel} services. ${serviceCount} eligible services.`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: isSelected }}
                   onLayout={(event) => categoryTagOffsetsRef.current.set(option.id, event.nativeEvent.layout.x)}
@@ -1201,7 +1242,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
                     )}
                   </View>
                   <View>
-                    <Text numberOfLines={1} style={[styles.categoryTagLabel, isSelected && styles.categoryTagLabelSelected]}>{option.name}</Text>
+                    <Text numberOfLines={1} style={[styles.categoryTagLabel, isSelected && styles.categoryTagLabelSelected]}>{optionLabel}</Text>
                     {isIncludedInVenuePackage ? <Text style={[styles.categoryTagIncluded, isSelected && styles.categoryTagIncludedSelected]}>Included in Venue Package</Text> : null}
                   </View>
                 </Pressable>
@@ -1414,7 +1455,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
                   <>
                     <Text numberOfLines={1} style={styles.vendorName}>{vendor.name}</Text>
                     <Text numberOfLines={1} style={styles.vendorMeta}>
-                      {vendor.categoryName} · {vendor.providerName}
+                      {marketplaceCategoryLabel(vendor.categoryName)} · {vendor.providerName}
                     </Text>
                     <Text numberOfLines={2} style={styles.vendorDescription}>{vendor.description}</Text>
                     <Text style={styles.rating}>
@@ -1813,7 +1854,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
             onPress={() => setIsSelectedServicesOpen(true)}
             style={({ pressed }) => [
               styles.selectedServicesButton,
-              pressed && styles.selectedServicesButtonPressed,
+              pressed && styles.neumorphicBurgundyPressed,
             ]}
           >
             <View style={styles.selectedServicesButtonCopy}>
@@ -1862,7 +1903,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
                 accessibilityLabel="Review selected services"
                 accessibilityRole="button"
                 onPress={revealSelectedServicesAfterCompletion}
-                style={({ pressed }) => [styles.completionReviewButton, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.completionReviewButton, pressed && styles.neumorphicPressed]}
               >
                 <Text style={styles.completionReviewButtonText}>Review Selected Services</Text>
               </Pressable>
@@ -1870,7 +1911,7 @@ export const CategoryBrowseScreen: React.FC<CategoryBrowseScreenProps> = ({
                 accessibilityLabel="Continue to selected services"
                 accessibilityRole="button"
                 onPress={revealSelectedServicesAfterCompletion}
-                style={({ pressed }) => [styles.completionContinueButton, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.completionContinueButton, pressed && styles.neumorphicBurgundyPressed]}
               >
                 <Text style={styles.completionContinueButtonText}>Continue</Text>
               </Pressable>
@@ -2230,6 +2271,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#4E061A',
     backgroundColor: '#6B1E2E',
+    boxShadow: '0 5px 12px rgba(78, 6, 26, 0.30)',
   },
   topAppBarContent: {
     width: '100%',
@@ -2311,15 +2353,29 @@ const styles = StyleSheet.create({
   },
   selectedServicesBar: {
     borderTopWidth: 1,
-    borderTopColor: palette.outlineVariant,
+    borderTopColor: 'rgba(255, 255, 255, 0.82)',
     backgroundColor: palette.background,
+    boxShadow: '0 -5px 12px rgba(157, 169, 178, 0.18)',
     paddingHorizontal: 20,
     paddingTop: 12,
     paddingBottom: 16,
   },
   selectedServicesActions: { width: '100%', maxWidth: 1160, alignSelf: 'center', flexDirection: 'row', alignItems: 'stretch', gap: 10 },
   selectedServicesButtonCopy: { flex: 1, minWidth: 0 },
-  finishSelectionsButton: { minWidth: 88, minHeight: 60, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderRadius: 30, backgroundColor: palette.primaryContainer },
+  finishSelectionsButton: {
+    minWidth: 88,
+    minHeight: 60,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    borderRadius: 30,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.20)',
+    backgroundColor: neutralSelection.selectedSurface,
+    boxShadow: '5px 5px 11px rgba(78, 6, 26, 0.56), -5px -5px 11px rgba(181, 98, 121, 0.46)',
+  },
   finishSelectionsError: { color: '#9D1826', fontSize: 12, lineHeight: 18, marginBottom: 8 },
   selectedServicesButton: {
     flex: 1,
@@ -2329,14 +2385,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderRadius: 30,
-    backgroundColor: palette.primaryContainer,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.20)',
+    backgroundColor: neutralSelection.selectedSurface,
     paddingHorizontal: 22,
     paddingVertical: 10,
-    shadowColor: palette.primaryContainer,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    elevation: 4,
+    boxShadow: '5px 5px 11px rgba(78, 6, 26, 0.56), -5px -5px 11px rgba(181, 98, 121, 0.46)',
   },
   selectedServicesButtonText: {
     color: palette.onPrimary,
@@ -2357,7 +2411,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: neutralSelection.surface,
+    boxShadow: 'inset 3px 3px 6px rgba(78, 6, 26, 0.30), inset -3px -3px 6px rgba(255, 255, 255, 0.72)',
     marginLeft: 'auto',
   },
   selectedServicesCountText: {
@@ -2372,10 +2427,6 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontWeight: '700',
     marginLeft: 10,
-  },
-  selectedServicesButtonPressed: {
-    opacity: 0.9,
-    transform: [{ scale: 0.99 }],
   },
   categorySelectionOverlay: {
     flex: 1,
@@ -2864,9 +2915,12 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     alignItems: 'center',
-    borderRadius: 22,
-    backgroundColor: '#FFFFFF',
-    padding: 24,
+    borderRadius: 28,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.84)',
+    backgroundColor: neutralSelection.surface,
+    boxShadow: '8px 8px 18px rgba(62, 76, 86, 0.28), -8px -8px 18px rgba(255, 255, 255, 0.78)',
+    padding: 26,
   },
   completionConfetti: {
     position: 'absolute',
@@ -2888,7 +2942,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 27,
-    backgroundColor: palette.primaryContainer,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.20)',
+    backgroundColor: neutralSelection.selectedSurface,
+    boxShadow: '5px 5px 11px rgba(78, 6, 26, 0.46), -4px -4px 10px rgba(255, 255, 255, 0.46)',
   },
   completionModalTitle: { color: palette.text, fontSize: 23, lineHeight: 30, fontWeight: '800', marginTop: 15 },
   completionModalCopy: { color: palette.secondary, fontSize: 13, lineHeight: 20, textAlign: 'center', marginTop: 7 },
@@ -2898,9 +2955,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: palette.primaryContainer,
+    borderColor: neutralSelection.edge,
     borderRadius: 24,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.sunkenShadow,
     paddingHorizontal: 16,
   },
   completionReviewButtonText: { color: palette.primaryContainer, fontSize: 12, lineHeight: 16, fontWeight: '800' },
@@ -2909,7 +2967,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 24,
-    backgroundColor: palette.primaryContainer,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.20)',
+    backgroundColor: neutralSelection.selectedSurface,
+    boxShadow: '5px 5px 11px rgba(78, 6, 26, 0.56), -5px -5px 11px rgba(181, 98, 121, 0.46)',
     paddingHorizontal: 16,
   },
   completionContinueButtonText: { color: palette.onPrimary, fontSize: 12, lineHeight: 16, fontWeight: '800' },
@@ -3085,32 +3146,42 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginTop: 24,
-    marginBottom: 24,
+    marginTop: 20,
+    marginBottom: 18,
   },
   exploreTabs: {
     alignSelf: 'stretch',
-    backgroundColor: '#FFFFFF',
-    borderBottomColor: palette.surfaceContainerHigh,
+    backgroundColor: palette.background,
+    borderBottomColor: 'rgba(255, 255, 255, 0.82)',
     borderBottomWidth: 1,
     flexDirection: 'row',
+    gap: 8,
     paddingHorizontal: 20,
+    paddingVertical: 10,
     width: '100%',
   },
   exploreTabsWide: { paddingHorizontal: 64 },
   exploreTab: {
     alignItems: 'center',
-    borderBottomColor: 'transparent',
-    borderBottomWidth: 2,
+    borderWidth: 1,
+    borderColor: neutralSelection.edge,
+    borderRadius: 16,
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.raisedShadow,
     flex: 1,
     justifyContent: 'center',
-    minHeight: 48,
+    minHeight: 46,
     paddingHorizontal: 6,
     paddingVertical: 5,
   },
-  exploreTabActive: { borderBottomColor: palette.primaryContainer },
+  exploreTabActive: {
+    borderColor: 'rgba(255, 255, 255, 0.20)',
+    backgroundColor: neutralSelection.selectedSurface,
+    boxShadow: neutralSelection.selectedRaisedShadow,
+  },
+  exploreTabPressed: { boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.99 }] },
   exploreTabText: { color: palette.secondary, fontSize: 14, fontWeight: '600' },
-  exploreTabTextActive: { color: palette.primaryContainer, fontWeight: '800' },
+  exploreTabTextActive: { color: neutralSelection.selectedText, fontWeight: '800' },
   categoryTitle: {
     color: palette.primaryContainer,
     fontSize: 22,
@@ -3176,13 +3247,9 @@ const styles = StyleSheet.create({
     boxShadow: '4px 4px 9px rgba(156, 169, 180, 0.38), -4px -4px 9px rgba(255, 255, 255, 0.92)',
   },
   categoryTagSelected: {
-    borderColor: palette.primaryContainer,
-    backgroundColor: palette.primaryContainer,
-    shadowColor: palette.primaryContainer,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
-    shadowRadius: 8,
-    elevation: 2,
+    borderColor: 'rgba(255, 255, 255, 0.20)',
+    backgroundColor: neutralSelection.selectedSurface,
+    boxShadow: neutralSelection.selectedRaisedShadow,
   },
   categoryTagIndicator: {
     width: 22,
@@ -3190,9 +3257,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 11,
-    backgroundColor: '#F7E7E9',
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.sunkenShadow,
   },
-  categoryTagIndicatorSelected: { backgroundColor: '#8F3A4A' },
+  categoryTagIndicatorSelected: { backgroundColor: '#8F3A4A', boxShadow: 'inset 2px 2px 5px rgba(44, 3, 15, 0.52), inset -2px -2px 5px rgba(255, 255, 255, 0.28)' },
   categoryTagCount: {
     color: palette.primaryContainer,
     fontSize: 11,
@@ -3343,18 +3411,19 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     textAlign: 'center',
     borderRadius: 13,
-    backgroundColor: '#F2E7E9',
+    borderWidth: 1,
+    borderColor: neutralSelection.edge,
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.raisedShadow,
   },
   vendorCard: {
     position: 'relative',
     overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.82)',
     borderRadius: 28,
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#4E061A',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.1,
-    shadowRadius: 14,
-    elevation: 4,
+    backgroundColor: neutralSelection.surface,
+    boxShadow: '7px 7px 15px rgba(156, 169, 180, 0.42), -7px -7px 15px rgba(255, 255, 255, 0.92)',
   },
   vendorCardSelected: { borderWidth: 2, borderColor: palette.primaryContainer },
   vendorCardReviewing: { borderWidth: 2, borderColor: palette.secondary },
@@ -3386,9 +3455,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: palette.outlineVariant,
+    borderColor: neutralSelection.edge,
     borderRadius: 15,
-    backgroundColor: palette.surfaceHighest,
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.raisedShadow,
     paddingHorizontal: 11,
   },
   clearFavoritesFilterText: { color: palette.primaryContainer, fontSize: 12, fontWeight: '800' },
@@ -3436,7 +3506,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingBottom: 12,
   },
-  compactVendorCopy: { minHeight: 72, paddingTop: 9, paddingHorizontal: 11, paddingBottom: 9 },
+  compactVendorCopy: { minHeight: 96, paddingTop: 12, paddingHorizontal: 13, paddingBottom: 14 },
   vendorIdentityRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
@@ -3556,7 +3626,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  compactPrice: { bottom: 9, left: 11, maxWidth: '82%' },
+  compactPrice: { bottom: 14, left: 13, maxWidth: '82%' },
   serviceEstimate: {
     color: '#8A2944',
     fontSize: 11,

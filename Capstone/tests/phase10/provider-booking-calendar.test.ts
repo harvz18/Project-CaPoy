@@ -13,20 +13,20 @@ import { isEventDateBookable, providerBookingToday } from '../../src/lib/event-b
 
 const read = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 
-test('provider booking calendar builds a stable six-week month grid', () => {
+test('provider booking calendar ends at the final week of the visible month', () => {
   const days = getProviderBookingCalendarDays(
     new Date(2026, 11, 18),
     new Date(2026, 11, 4),
   )
 
-  assert.equal(days.length, 42)
+  assert.equal(days.length, 35)
   assert.equal(days[0]?.key, '2026-11-29')
   assert.equal(days[2]?.key, '2026-12-01')
   assert.equal(days[2]?.inCurrentMonth, true)
   assert.equal(days[5]?.key, '2026-12-04')
   assert.equal(days[5]?.isToday, true)
-  assert.equal(days[41]?.key, '2027-01-09')
-  assert.equal(days[41]?.inCurrentMonth, false)
+  assert.equal(days[34]?.key, '2027-01-02')
+  assert.equal(days[34]?.inCurrentMonth, false)
 })
 
 test('provider booking calendar validates backend date keys without timezone drift', () => {
@@ -47,21 +47,20 @@ test('booking window and today use Manila dates at the seven-day boundary', () =
   assert.equal(isEventDateBookable('2026-02-30', now), false)
 })
 
-test('booking requests use the calendar as the selected-date navigation', () => {
+test('booking requests use the shared calendar as the selected-date navigation', () => {
   const bookings = read('src/screens/19-BookingRequest.tsx')
 
   assert.match(bookings, /getProviderBookingCalendarDays\(calendarMonth, providerBookingToday\(\)\)/)
   assert.match(bookings, /requestsByDate\.get\(day\.key\) \?\? \[\]/)
-  assert.match(bookings, /styles\.calendarDots/)
+  assert.match(bookings, /styles\.scheduleMarkerRow/)
   assert.match(bookings, /setSelectedDate\(day\.key\)/)
-  assert.match(bookings, /dayRequests\.length > 0 && !dayRequests\.some\(\(request\) => request\.status === activeStatus\)/)
-  assert.match(bookings, /if \(availableStatus\) handleStatusChange\(availableStatus\)/)
-  assert.match(bookings, /selectedDateRequests\.filter\(\(request\) => request\.status === activeStatus\)/)
+  assert.match(bookings, /workspaceStatusFor\(request\.status\)/)
+  assert.match(bookings, /selectedDateRequests = \[\.\.\.\(requestsByDate\.get\(selectedDate\) \?\? \[\]\)\]/)
   assert.match(bookings, /onSelectRequest\?\.\(request\)/)
-  assert.match(bookings, /No bookings on this date/)
-  assert.match(bookings, /Choose a date with an activity dot/)
+  assert.match(bookings, /No schedules on this day/)
+  assert.match(bookings, /accepted event work will appear here/)
   assert.ok(
-    bookings.indexOf('calendarCard') < bookings.indexOf('Event Bookings'),
+    bookings.indexOf('calendarCard') < bookings.indexOf('schedulePanel'),
     'the calendar should render before the selected-date booking list',
   )
 })

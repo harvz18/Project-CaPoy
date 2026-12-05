@@ -2,6 +2,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons'
 import React from 'react'
 import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native'
 import type { ReviewedService } from '../lib/reviewed-services'
+import { neutralSelection } from '../theme/neumorphism'
 import { colors } from '../theme/tokens'
 import { Text } from './AppText'
 
@@ -85,9 +86,9 @@ export const ReviewedServicesTab: React.FC<Props> = ({ isLoading = false, items,
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: colors.background, borderColor: colors.divider, borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
+  card: { backgroundColor: neutralSelection.surface, borderColor: neutralSelection.edge, borderRadius: 18, borderWidth: 1, boxShadow: neutralSelection.raisedShadow, overflow: 'hidden' },
   copy: { flex: 1, gap: 4, minWidth: 0, paddingVertical: 2 },
-  empty: { alignItems: 'center', backgroundColor: colors.backgroundSecondary, borderColor: colors.divider, borderRadius: 16, borderWidth: 1, gap: 8, padding: 28 },
+  empty: { alignItems: 'center', backgroundColor: neutralSelection.surface, borderColor: neutralSelection.edge, borderRadius: 18, borderWidth: 1, boxShadow: neutralSelection.raisedShadow, gap: 8, padding: 28 },
   emptyCopy: { color: colors.textMuted, fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 19, textAlign: 'center' },
   emptyTitle: { color: colors.primaryDark, fontFamily: 'Inter_700Bold', fontSize: 16 },
   feedbackCopy: { color: colors.textPrimary, fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 19, paddingTop: 8 },
@@ -95,18 +96,18 @@ const styles = StyleSheet.create({
   feedbackSummary: { color: colors.textMuted, fontFamily: 'Inter_400Regular', fontSize: 12, marginTop: 2 },
   feedbackToggle: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
   historyPill: { backgroundColor: '#EFE7D6', borderRadius: 999, color: '#735C24', fontFamily: 'Inter_700Bold', fontSize: 9, overflow: 'hidden', paddingHorizontal: 7, paddingVertical: 4 },
-  image: { backgroundColor: colors.backgroundSecondary, borderRadius: 11, height: 86, width: 86 },
+  image: { backgroundColor: colors.backgroundSecondary, borderRadius: 13, height: 86, width: 86 },
   list: { gap: 12 },
   loading: { alignItems: 'center', flexDirection: 'row', gap: 9, justifyContent: 'center', paddingVertical: 30 },
   loadingText: { color: colors.textMuted, fontFamily: 'Inter_500Medium', fontSize: 13 },
   meta: { color: colors.textMuted, fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 16, marginTop: 2 },
-  placeholder: { alignItems: 'center', backgroundColor: colors.backgroundSecondary, borderRadius: 11, height: 86, justifyContent: 'center', width: 86 },
-  pressed: { opacity: 0.72 },
+  placeholder: { alignItems: 'center', backgroundColor: neutralSelection.surface, borderRadius: 13, boxShadow: neutralSelection.sunkenShadow, height: 86, justifyContent: 'center', width: 86 },
+  pressed: { opacity: 0.86, transform: [{ scale: 0.99 }] },
   price: { color: colors.primaryDark, fontFamily: 'Inter_700Bold', fontSize: 13, marginTop: 1 },
   provider: { color: colors.textMuted, fontFamily: 'Inter_500Medium', fontSize: 12 },
   ratingRow: { alignItems: 'center', flexDirection: 'row', gap: 8, marginTop: 10 },
   ratingText: { color: colors.textMuted, fontFamily: 'Inter_500Medium', fontSize: 12 },
-  reviewSection: { borderTopColor: colors.divider, borderTopWidth: 1, marginTop: 10, paddingBottom: 12, paddingHorizontal: 12, paddingTop: 10 },
+  reviewSection: { borderTopColor: 'rgba(255, 255, 255, 0.72)', borderTopWidth: 1, marginTop: 10, paddingBottom: 12, paddingHorizontal: 12, paddingTop: 10 },
   serviceName: { color: colors.textPrimary, flex: 1, fontFamily: 'Inter_700Bold', fontSize: 14, lineHeight: 19 },
   serviceRow: { alignItems: 'center', flexDirection: 'row', gap: 12, padding: 10 },
   stars: { flexDirection: 'row', gap: 1 },

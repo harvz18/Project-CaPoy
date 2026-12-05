@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 
 import type { CatalogService, ServiceCategoryOption } from './catalog'
 
-const CLIENT_CATALOG_CACHE_KEY = 'multivent:client-marketplace-cache:v2'
-const CLIENT_CATALOG_CACHE_VERSION = 2
+const CLIENT_CATALOG_CACHE_KEY = 'multivent:client-marketplace-cache:v3'
+const CLIENT_CATALOG_CACHE_VERSION = 3
 export const CLIENT_CATALOG_CACHE_STALE_AFTER_MS = 15 * 60 * 1000
 
 export type ClientCatalogCacheSnapshot = {

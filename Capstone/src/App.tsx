@@ -156,6 +156,7 @@ import { MerchantBottomNavigation } from './components/MerchantBottomNavigation'
 import { NonBlockingActivityBar, ScreenMotionFrame } from './components/MotionFeedback'
 import type { ClientHomeTab } from './screens/03-ClientHome'
 import { getClientBookingProgress } from './lib/client-booking-progress'
+import { isEventDateBookable, minimumEventBookingDateLabel } from './lib/event-booking-lead-time'
 import type { ClientConversation, ClientInboxTab } from './screens/03.1-Messages'
 import type { ChatMessage } from './screens/03.2-ChatThread'
 import type { MerchantHomeTab } from './screens/16-MerchantHome'
@@ -414,6 +415,9 @@ const BookingScreen = React.lazy(async () => ({
 const BookingDetailsScreen = React.lazy(async () => ({
   default: (await import('./screens/11.1-BookingDetails')).BookingDetailsScreen,
 }))
+const BookingContractScreen = React.lazy(async () => ({
+  default: (await import('./screens/22.6-BookingContract')).BookingContractScreen,
+}))
 const PaymentScreen = React.lazy(async () => ({
   default: (await import('./screens/12-Payment')).PaymentScreen,
 }))
@@ -502,6 +506,7 @@ type AppScreen =
   | 'instructionModule'
   | 'bookings'
   | 'bookingDetails'
+  | 'bookingContract'
   | 'bookingPayment'
   | 'payment'
   | 'confirmation'
@@ -1169,6 +1174,8 @@ export const App: React.FC<AppProps> = ({
     React.useState<VerificationNextScreen>('clientHome')
   const [recoveryContact, setRecoveryContact] = React.useState('')
   const [selectedBooking, setSelectedBooking] = React.useState<BookingItem>()
+  const [bookingContractBookingId, setBookingContractBookingId] = React.useState('')
+  const [bookingContractReturnScreen, setBookingContractReturnScreen] = React.useState<'bookingDetails' | 'providerBookingRequestDetails'>('bookingDetails')
   const selectedBookingEventIdRef = React.useRef<string | undefined>(undefined)
   const [bookingPaymentQuote, setBookingPaymentQuote] = React.useState<EventPaymentQuote>()
   const [verifiedReceipt, setVerifiedReceipt] = React.useState<VerifiedPaymentReceipt>()
@@ -5472,16 +5479,22 @@ export const App: React.FC<AppProps> = ({
     return result.assets.map((asset) => asset.uri).filter(Boolean)
   }
 
-  const startNewClientEvent = () => {
+  const startNewClientEvent = (preselectedDate?: string) => {
     // Navigate into Step 1 immediately. The new draft is created in parallel,
     // and the existing save gates below keep the client from persisting event
     // details until that server-side draft is ready.
     if (clientEventDraftStartRequestRef.current) return true
+    if (preselectedDate && !isEventDateBookable(preselectedDate)) {
+      setToastMessage(`Choose ${minimumEventBookingDateLabel()} or a later date for a new event.`)
+      return false
+    }
+
+    const initialEventDetails = { ...DEFAULT_EVENT, date: preselectedDate ?? '' }
 
     clearClientPlanningResume()
     eventDetailsDirtyRef.current = false
     clientEventDraftStartFailedRef.current = false
-    setEventDetails({ ...DEFAULT_EVENT })
+    setEventDetails(initialEventDetails)
     setTotalBudget(DEFAULT_BUDGET)
     setBudgetPriorities([])
     setBudgetAllocations([])
@@ -5508,7 +5521,7 @@ export const App: React.FC<AppProps> = ({
       }
 
       persistClientPlanningResume({
-        eventDetails: { ...DEFAULT_EVENT },
+        eventDetails: initialEventDetails,
         eventId: result.eventId,
         screen: 'eventCreation',
       })
@@ -6357,7 +6370,7 @@ export const App: React.FC<AppProps> = ({
     <ClientPlansScreen
       draftEvents={clientEventDrafts}
       savedPlans={clientSavedPlans}
-      onBack={() => setScreen('clientHome')}
+      onBack={goBackInApp}
       onDeleteDraft={deleteClientDraft}
       onDeleteSavedPlan={deleteSavedPlan}
       onOpenDraft={(draftId) => void resumeClientDraft(draftId)}
@@ -6384,11 +6397,7 @@ export const App: React.FC<AppProps> = ({
       navigationVariant={messageWorkspace}
       notifications={messageWorkspace === 'client' ? notifications : []}
       showBottomNavigation={false}
-      onBack={messageWorkspace === 'coordinator'
-        ? () => setScreen('coordinatorHome')
-        : messageWorkspace === 'client'
-          ? () => setScreen('clientHome')
-          : undefined}
+      onBack={messageWorkspace === 'merchant' ? undefined : goBackInApp}
       onMarkAllNotificationsRead={messageWorkspace === 'client' ? (ids) => {
         const readIds = new Set(ids)
         setNotifications((current) => current.map((notification) => (
@@ -7076,6 +7085,11 @@ export const App: React.FC<AppProps> = ({
             onMessageClient={(request) =>
               void openBookingConversationFor(request.id, 'providerBookingRequestDetails')
             }
+            onReviewBookingContract={(bookingId) => {
+              setBookingContractBookingId(bookingId)
+              setBookingContractReturnScreen('providerBookingRequestDetails')
+              setScreen('bookingContract')
+            }}
             onCompletionPayment={handleBookingCompletionPayment}
             onCompleteService={handleFinishClearedService}
             onFoodTastingResponse={handleProviderFoodTastingResponse}
@@ -7501,7 +7515,7 @@ export const App: React.FC<AppProps> = ({
               remainingBudget={remainingBudget}
               userAvatarUrl={userAvatarUrl}
               showBottomNavigation={false}
-              onBack={() => setScreen('budgetAllocation')}
+              onBack={goBackInApp}
               onOpenBudget={() => setScreen('budgetAllocation')}
               onOpenMenu={openSelectedPlan}
               onOpenProfile={() => openAccountProfile('budgetTracker')}
@@ -7557,6 +7571,7 @@ export const App: React.FC<AppProps> = ({
               : serviceCategories}
             categoryName={replacementBooking?.category ?? catalogCategoryName(selectedCategory)}
               eventGuestCount={eventDetails.guestCount}
+            weddingThemes={eventDetails.weddingThemes}
             mode={serviceBrowseMode}
             services={(replacementBooking
               ? catalogServices
@@ -7647,7 +7662,7 @@ export const App: React.FC<AppProps> = ({
               if (replacementBooking) {
                 setReplacementBooking(undefined)
                 setCurrentServiceId('')
-                setScreen('bookingDetails')
+                goBackInApp()
                 return
               }
               if (changingServiceSelection) {
@@ -7658,11 +7673,10 @@ export const App: React.FC<AppProps> = ({
               }
               if (isModifyingSavedPlanServices) {
                 setIsModifyingSavedPlanServices(false)
-                setScreen('payment')
+                goBackInApp()
                 return
               }
-              if (serviceBrowseMode === 'planning') openBudgetAllocationFromServices()
-              else setScreen('clientHome')
+              goBackInApp()
             }}
             onBrandPress={() => setScreen('clientHome')}
             onCategoryBudgetChange={async (amount) => {
@@ -7846,7 +7860,7 @@ export const App: React.FC<AppProps> = ({
             coordinatorBookingEnabled={hasEventOrganizerBudget}
             isAssigned={assignedCoordinator?.id === currentService?.id}
             mode={serviceBrowseMode}
-            onBack={() => setScreen('categoryBrowse')}
+            onBack={goBackInApp}
             onSelectProvider={() => void handleAssignCoordinator()}
             service={currentService}
           />
@@ -7875,7 +7889,7 @@ export const App: React.FC<AppProps> = ({
             onLoadFoodTastingDraft={handleLoadCateringTastingDraft}
             onSaveFoodTastingDraft={handleSaveCateringTastingDraft}
             onCalculateQuote={calculateServiceDetailsQuote}
-            onBack={() => setScreen('categoryBrowse')}
+            onBack={goBackInApp}
             onEditEventDetails={() => setScreen('eventCreation')}
             onReadAllReviews={() => setScreen('serviceDetails')}
             onPhotoVideoSelectionChange={(selection) => {
@@ -7980,7 +7994,7 @@ export const App: React.FC<AppProps> = ({
             }
             onBack={() => {
               void refreshLiveData()
-              setScreen(chatReturnScreen)
+              goBackInApp()
             }}
             onOpenBooking={() =>
               setScreen(
@@ -8013,7 +8027,7 @@ export const App: React.FC<AppProps> = ({
         return (
           <NotificationScreen
             notifications={notifications}
-            onBack={() => setScreen(homeReturnScreen)}
+            onBack={goBackInApp}
             onMarkAllRead={(ids) => {
               void markMerchantNotificationsRead(ids).then(() => refreshLiveData())
             }}
@@ -8043,7 +8057,7 @@ export const App: React.FC<AppProps> = ({
             isSavingPlan={isSavingPlanForLater}
             isSubmittingRequests={isSubmittingBookingRequests}
             items={summaryItems}
-            onBack={() => savedPlanReview?.eventId ? setScreen('clientPlans') : setScreen('instructionModule')}
+            onBack={goBackInApp}
             onBrandPress={() => setScreen('clientHome')}
             onEditEventDetails={openSavedPlanDetailsEditor}
             onModifyServices={openSavedPlanServices}
@@ -8059,7 +8073,7 @@ export const App: React.FC<AppProps> = ({
             receipt={verifiedReceipt}
             error={receiptError}
             loading={isLoadingReceipt}
-            onBack={() => { receiptRequestRef.current += 1; setScreen('bookingDetails') }}
+            onBack={() => { receiptRequestRef.current += 1; goBackInApp() }}
             onRetry={() => { if (selectedBooking?.eventId) void loadVerifiedReceipt(selectedBooking.eventId) }}
           />
         )
@@ -8068,6 +8082,7 @@ export const App: React.FC<AppProps> = ({
           <BookingScreen
             bookings={bookingItems}
             showBottomNavigation={false}
+            onCreateEventForDate={(date) => { void startNewClientEvent(date) }}
             onOpenMenu={() => setScreen('clientHome')}
             onOpenProfile={() => openAccountProfile('bookings')}
             onScrollDirectionChange={handleClientNavigationScrollDirection}
@@ -8103,13 +8118,18 @@ export const App: React.FC<AppProps> = ({
             }}
             onBack={() => {
               setIsBookingPaymentSheetVisible(false)
-              setScreen('bookings')
+              goBackInApp()
             }}
             onCancelBooking={handleClientBookingCancellation}
             onFindAlternativeServices={(service) => void handleFindAlternativeServices(service)}
             onMessageProviderForBooking={(bookingId) =>
               void openBookingConversationFor(bookingId, 'bookingDetails')
             }
+            onReviewBookingContract={(bookingId) => {
+              setBookingContractBookingId(bookingId)
+              setBookingContractReturnScreen('bookingDetails')
+              setScreen('bookingContract')
+            }}
             onMessageCoordinatorForEvent={(eventId) =>
               void openEventCoordinatorConversationFor(eventId, 'bookingDetails')
             }
@@ -8155,6 +8175,14 @@ export const App: React.FC<AppProps> = ({
             />
           </>
         )
+      case 'bookingContract':
+        return (
+          <BookingContractScreen
+            bookingId={bookingContractBookingId}
+            canSign={bookingContractReturnScreen === 'bookingDetails'}
+            onBack={goBackInApp}
+          />
+        )
       case 'bookingPayment':
         return (
           <PaymentScreen
@@ -8167,7 +8195,7 @@ export const App: React.FC<AppProps> = ({
             isProcessing={isInitiatingBookingPayment}
             items={bookingPaymentQuote?.items ?? []}
             mode="booking"
-            onBack={() => setScreen('bookingDetails')}
+            onBack={goBackInApp}
             onPay={(value) => void initiateBookingPayment(value)}
             paymentBreakdown={bookingPaymentQuote?.breakdown}
             paymentSettlementContext={paymentSettlementContext}

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import test from 'node:test'
 import { compareProviderRecommendationOrder, rankHomeRecommendations } from '../../src/lib/home-recommendations.ts'
 import type { CatalogService, BudgetRecommendation } from '../../src/lib/catalog.ts'
@@ -43,4 +45,11 @@ test('missing ranks keep source order and unavailable event matches are excluded
   ])
   assert.deepEqual(ranked.map((item) => item.service.id), ['a', 'b'])
   assert.equal(compareProviderRecommendationOrder({}, {}), 0)
+})
+
+test('the post-defense backend recommendation rule places higher rated eligible services first', () => {
+  const migration = readFileSync(resolve(import.meta.dirname, '../../supabase/migrations/20261205043654_phase3_rating_first_recommendations.sql'), 'utf8')
+
+  assert.match(migration, /order by eligible\.average_rating desc, eligible\.review_count desc,\s*eligible\.booking_count desc, eligible\.service_id/i)
+  assert.match(migration, /average_rating desc, review_count desc,\s*calculated_amount nulls last, item_id/i)
 })
