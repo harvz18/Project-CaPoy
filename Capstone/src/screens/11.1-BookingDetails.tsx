@@ -1194,40 +1194,9 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
                 </Pressable>
                 {isExpanded ? (
                   <View style={styles.serviceExpandedContent}>
-                {service.image ? (
-                  <Image
-                    accessibilityLabel={service.serviceName}
-                    resizeMode="cover"
-                    source={{ uri: service.image }}
-                    style={styles.serviceImage}
-                  />
-                ) : (
-                  <View style={[styles.serviceImage, styles.eventImagePlaceholder]}>
-                    <Text style={styles.eventImageText}>{service.serviceName.charAt(0)}</Text>
-                  </View>
-                )}
                 <View style={styles.serviceCopy}>
-                  <View style={styles.serviceHeading}>
-                    <Text numberOfLines={2} style={styles.serviceName}>
-                      {service.serviceName}
-                    </Text>
-                    <View
-                      style={[
-                        styles.serviceStatus,
-                        service.status === 'confirmed' && styles.serviceStatusConfirmed,
-                        (service.status === 'declined' || service.status === 'cancelled') &&
-                          styles.serviceStatusDeclined,
-                      ]}
-                    >
-                      <Text style={styles.serviceStatusText}>
-                        {service.status === 'requested'
-                          ? 'REQUESTED'
-                          : service.status.toUpperCase()}
-                      </Text>
-                    </View>
-                  </View>
-                  <View style={styles.serviceProviderRow}>
-                    <Text style={styles.serviceProvider}>{service.providerName}</Text>
+                  <View style={styles.serviceExpandedSummaryRow}>
+                    <Text style={styles.serviceExpandedPrice}>Service price: {formatPeso(service.amount)}</Text>
                     {canMessageProvider ? (
                       <Pressable
                         accessibilityLabel={`Message ${service.providerName}`}
@@ -1242,9 +1211,6 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
                       </Pressable>
                     ) : null}
                   </View>
-                  <Text style={styles.serviceMeta}>
-                    {service.category} · {formatPeso(service.amount)}
-                  </Text>
                   <View style={styles.serviceBookingRecord}>
                     <Text style={styles.legacyBookingNoteLabel}>BOOKING AGREEMENT &amp; SCHEDULE</Text>
                     <View style={styles.serviceRecordRow}>
@@ -2617,6 +2583,8 @@ const styles = StyleSheet.create({
   },
   coordinatorServiceImage: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#F7ECEF' },
   serviceCopy: { flex: 1, minWidth: 0 },
+  serviceExpandedSummaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  serviceExpandedPrice: { flex: 1, color: palette.burgundy, fontSize: 13, lineHeight: 19, fontWeight: '700' },
   serviceHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   serviceName: { flex: 1, color: palette.text, fontSize: 15, lineHeight: 21, fontWeight: '700' },
   serviceProviderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 },
@@ -2627,9 +2595,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#D9C6CA',
+    borderColor: neutralSelection.edge,
     borderRadius: 16,
-    backgroundColor: '#F8F1F3',
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.raisedShadow,
   },
   serviceMessageButtonPressed: { opacity: 0.82, transform: [{ scale: 0.96 }] },
   contractReviewButton: { minHeight: 36, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 18, backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.raisedShadow, paddingHorizontal: 12, paddingVertical: 7 },
@@ -2645,7 +2614,7 @@ const styles = StyleSheet.create({
   servicePackageDescription: { color: palette.muted, fontSize: 11, lineHeight: 16 },
   servicePackageInclusion: { flexDirection: 'row', alignItems: 'flex-start', gap: 6 },
   servicePackageInclusionText: { minWidth: 0, flex: 1, color: palette.text, fontSize: 10, lineHeight: 15 },
-  servicePaymentSummary: { gap: 5, borderTopWidth: 1, borderTopColor: 'rgba(255, 255, 255, 0.72)', marginTop: 10, paddingTop: 9 },
+  servicePaymentSummary: { gap: 5, borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 13, backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.sunkenShadow, marginTop: 10, padding: 12 },
   servicePaymentRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   servicePaymentLabel: { flex: 1, color: palette.muted, fontSize: 9, lineHeight: 13, fontWeight: '700', letterSpacing: 0.25 },
   servicePaymentValue: { color: palette.text, fontSize: 11, lineHeight: 15, fontWeight: '600', textAlign: 'right' },

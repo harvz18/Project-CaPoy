@@ -3,6 +3,7 @@ import React from 'react'
 import { StyleSheet, View } from 'react-native'
 import type { VenueBookedOption, VenueBookingConfiguration } from '../lib/venue-booking'
 import { Text } from './AppText'
+import { neutralSelection } from '../theme/neumorphism'
 
 type VenueBookingSummaryProps = {
   audience: 'client' | 'provider'
@@ -101,7 +102,7 @@ const palette = {
 }
 
 const styles = StyleSheet.create({
-  card: { backgroundColor: palette.surface, borderColor: palette.border, borderRadius: 10, borderWidth: 1, marginTop: 12, padding: 13 },
+  card: { backgroundColor: neutralSelection.surface, borderColor: neutralSelection.edge, borderRadius: 14, borderWidth: 1, marginTop: 12, padding: 13, boxShadow: neutralSelection.raisedShadow },
   heading: { alignItems: 'center', flexDirection: 'row', gap: 7 },
   title: { color: palette.primary, fontSize: 10, fontWeight: '700', letterSpacing: 0.55, lineHeight: 15 },
   option: { borderTopColor: palette.border, borderTopWidth: 1, marginTop: 10, paddingTop: 10 },

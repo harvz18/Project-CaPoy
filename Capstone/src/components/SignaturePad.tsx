@@ -17,6 +17,25 @@ const pointFromEvent = (event: GestureResponderEvent, width: number, height: num
   y: Math.max(0, Math.min(1, event.nativeEvent.locationY / Math.max(1, height))),
 })
 
+// Touch move events are intentionally sampled sparingly so the pad stays
+// responsive. Fill the gap between those samples when rendering so one swipe
+// reads as a continuous pen stroke rather than a dotted trail.
+const renderStrokePoints = (stroke: SignaturePoint[]) => stroke.flatMap((point, index) => {
+  if (index === 0) return [point]
+
+  const previous = stroke[index - 1]
+  const distance = Math.hypot(point.x - previous.x, point.y - previous.y)
+  const steps = Math.max(1, Math.ceil(distance / 0.004))
+
+  return Array.from({ length: steps }, (_, stepIndex) => {
+    const ratio = (stepIndex + 1) / steps
+    return {
+      x: previous.x + (point.x - previous.x) * ratio,
+      y: previous.y + (point.y - previous.y) * ratio,
+    }
+  })
+})
+
 export const SignaturePad: React.FC<Props> = ({ disabled = false, onChange, value }) => {
   const [strokes, setStrokes] = React.useState<SignatureStrokes>(value ?? [])
   const strokesRef = React.useRef<SignatureStrokes>(value ?? [])
@@ -60,7 +79,7 @@ export const SignaturePad: React.FC<Props> = ({ disabled = false, onChange, valu
       onResponderTerminate={end}
       style={[styles.pad, disabled && styles.disabled]}
     >
-      {strokes.flatMap((stroke, strokeIndex) => stroke.map((point, pointIndex) => (
+      {strokes.flatMap((stroke, strokeIndex) => renderStrokePoints(stroke).map((point, pointIndex) => (
         <View key={`${strokeIndex}-${pointIndex}`} pointerEvents="none" style={[styles.dot, {
           left: `${point.x * 100}%`, top: `${point.y * 100}%`,
         }]} />
