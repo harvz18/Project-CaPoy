@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native'
 import { colors } from '../theme/tokens'
+import { neutralSelection } from '../theme/neumorphism'
 
 export type PayoutEarningsPeriod = '7d' | '30d' | '90d' | 'year'
 export type PayoutTransactionStatus = 'completed' | 'pending' | 'failed'
@@ -718,7 +719,13 @@ const ReceivablesCard = ({
       </Text>
     </View>
     {receivables.length ? (
-      <View style={styles.receivablesList}>
+      <ScrollView
+        contentContainerStyle={styles.receivablesList}
+        nestedScrollEnabled
+        scrollEnabled={receivables.length > 5}
+        showsVerticalScrollIndicator={receivables.length > 5}
+        style={styles.receivablesScroll}
+      >
         {receivables.map((receivable, index) => (
           <View
             key={receivable.id}
@@ -751,7 +758,7 @@ const ReceivablesCard = ({
             </View>
           </View>
         ))}
-      </View>
+      </ScrollView>
     ) : (
       <View style={styles.emptyTransactions}>
         <Text style={styles.emptyTitle}>No held receivables</Text>
@@ -1014,8 +1021,8 @@ const PayoutNotice = () => (
 )
 
 const palette = {
-  background: '#FAF9F9',
-  border: '#E3E2E2',
+  background: neutralSelection.surface,
+  border: neutralSelection.edge,
   error: '#BA1A1A',
   errorSoft: '#FCEDEB',
   muted: '#777879',
@@ -1028,10 +1035,10 @@ const palette = {
   primaryContainer: '#6B1E2E',
   primarySoft: '#F5EDEF',
   secondary: '#5D5F5F',
-  surfaceContainer: '#EEECEC',
-  surfaceContainerLow: '#F5F3F3',
+  surfaceContainer: '#E4E9ED',
+  surfaceContainerLow: '#E4E9ED',
   text: '#1B1C1C',
-  white: '#FFFFFF',
+  white: neutralSelection.surface,
 } as const
 
 const styles = StyleSheet.create({
@@ -1043,6 +1050,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: palette.border,
     backgroundColor: palette.background,
+    boxShadow: '0 4px 10px rgba(160, 171, 180, 0.2)',
   },
   topAppBarContent: {
     width: '100%',
@@ -1059,9 +1067,13 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: neutralSelection.edge,
     borderRadius: 20,
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.raisedShadow,
   },
-  pressedSurface: { backgroundColor: palette.surfaceContainerLow, opacity: 0.76 },
+  pressedSurface: { backgroundColor: palette.surfaceContainerLow, boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.96 }] },
   backIcon: { width: 24, height: 24, justifyContent: 'center' },
   backIconHead: {
     position: 'absolute',
@@ -1123,10 +1135,13 @@ const styles = StyleSheet.create({
   },
   balanceCard: {
     overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#8E3D4F',
     borderRadius: 14,
     backgroundColor: palette.primary,
     padding: 22,
     marginBottom: 14,
+    boxShadow: '7px 7px 15px rgba(78, 6, 26, 0.32), -4px -4px 10px rgba(255, 255, 255, 0.68)',
   },
   balanceGlow: {
     position: 'absolute',
@@ -1174,6 +1189,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 22,
     backgroundColor: 'rgba(255,255,255,0.14)',
+    boxShadow: 'inset 3px 3px 7px rgba(49, 3, 15, 0.42), inset -2px -2px 5px rgba(169, 74, 96, 0.28)',
   },
   walletIcon: {
     width: 24,
@@ -1212,9 +1228,10 @@ const styles = StyleSheet.create({
     backgroundColor: palette.white,
     paddingHorizontal: 19,
     marginTop: 20,
+    boxShadow: '4px 4px 9px rgba(48, 4, 15, 0.35), -2px -2px 6px rgba(255, 255, 255, 0.28)',
   },
   payoutButtonDisabled: { opacity: 0.48 },
-  payoutButtonPressed: { opacity: 0.88, transform: [{ scale: 0.985 }] },
+  payoutButtonPressed: { opacity: 0.88, transform: [{ scale: 0.985 }], boxShadow: 'inset 3px 3px 7px rgba(48, 4, 15, 0.35)' },
   payoutButtonText: {
     color: palette.primary,
     fontSize: 13,
@@ -1230,10 +1247,11 @@ const styles = StyleSheet.create({
     flexBasis: '46%',
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 10,
+    borderColor: neutralSelection.edge,
+    borderRadius: 16,
     backgroundColor: palette.white,
     padding: 14,
+    boxShadow: neutralSelection.raisedShadow,
   },
   summaryAccent: {
     position: 'absolute',
@@ -1264,13 +1282,15 @@ const styles = StyleSheet.create({
   receivablesNotice: {
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderColor: palette.border,
+    borderColor: neutralSelection.edge,
     backgroundColor: palette.primarySoft,
     paddingHorizontal: 16,
     paddingVertical: 10,
+    boxShadow: neutralSelection.sunkenShadow,
   },
   receivablesNoticeText: { color: palette.secondary, fontSize: 12, lineHeight: 17 },
-  receivablesList: { paddingHorizontal: 16 },
+  receivablesScroll: { maxHeight: 470, margin: 12, borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 14, backgroundColor: palette.surfaceContainerLow, boxShadow: neutralSelection.sunkenShadow },
+  receivablesList: { paddingHorizontal: 12 },
   receivableRow: { minHeight: 94, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12 },
   receivableRowBorder: { borderBottomWidth: 1, borderBottomColor: palette.border },
   receivableCopy: { minWidth: 0, flex: 1 },
@@ -1377,9 +1397,10 @@ const styles = StyleSheet.create({
   card: {
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 10,
+    borderColor: neutralSelection.edge,
+    borderRadius: 18,
     backgroundColor: palette.white,
+    boxShadow: neutralSelection.raisedShadow,
   },
   earningsHeader: {
     flexDirection: 'row',
@@ -1396,20 +1417,21 @@ const styles = StyleSheet.create({
     gap: 5,
     borderTopWidth: 1,
     borderBottomWidth: 1,
-    borderColor: palette.border,
+    borderColor: neutralSelection.edge,
     backgroundColor: palette.surfaceContainerLow,
     padding: 8,
+    boxShadow: neutralSelection.sunkenShadow,
   },
   periodButton: {
     minWidth: 0,
     flex: 1,
     alignItems: 'center',
-    borderRadius: 6,
+    borderRadius: 12,
     paddingHorizontal: 5,
     paddingVertical: 7,
   },
-  periodButtonSelected: { backgroundColor: palette.white },
-  periodButtonPressed: { opacity: 0.7 },
+  periodButtonSelected: { backgroundColor: palette.white, boxShadow: neutralSelection.raisedShadow },
+  periodButtonPressed: { opacity: 0.7, boxShadow: neutralSelection.sunkenShadow },
   periodButtonText: { color: palette.secondary, fontSize: 12, lineHeight: 16, fontWeight: '600' },
   periodButtonTextSelected: { color: palette.primaryContainer },
   chart: {
@@ -1432,8 +1454,9 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: palette.surfaceContainerLow,
     marginVertical: 6,
+    boxShadow: neutralSelection.sunkenShadow,
   },
-  chartBar: { width: '100%', borderRadius: 4, backgroundColor: palette.primaryContainer },
+  chartBar: { width: '100%', borderRadius: 4, backgroundColor: palette.primaryContainer, boxShadow: neutralSelection.selectedRaisedShadow },
   chartLabel: { width: '100%', color: palette.muted, fontSize: 12, lineHeight: 16, textAlign: 'center' },
   emptyChart: { minHeight: 180, alignItems: 'center', justifyContent: 'center', padding: 20 },
   emptyTitle: { color: palette.text, fontSize: 13, lineHeight: 19, fontWeight: '600' },

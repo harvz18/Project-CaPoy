@@ -2,6 +2,8 @@ import { Text } from '../components/AppText'
 import MaterialIcons from '@expo/vector-icons/MaterialIcons'
 import React from 'react'
 import {
+  Animated,
+  Easing,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -241,6 +243,15 @@ export const MerchantHomeScreen: React.FC<MerchantHomeScreenProps> = ({
 }) => {
   const { width } = useWindowDimensions()
   const isWide = width >= 768
+  const notificationScale = React.useRef(new Animated.Value(1)).current
+  const animateNotificationPress = (toValue: number) => {
+    Animated.timing(notificationScale, {
+      toValue,
+      duration: toValue < 1 ? 110 : 180,
+      easing: toValue < 1 ? Easing.out(Easing.cubic) : Easing.out(Easing.back(1.2)),
+      useNativeDriver: true,
+    }).start()
+  }
   const displayName = getBusinessName(businessName)
   const prioritizedScheduleItems = React.useMemo(
     () => prioritizeScheduleItems(scheduleItems).slice(0, 5),
@@ -263,13 +274,17 @@ export const MerchantHomeScreen: React.FC<MerchantHomeScreenProps> = ({
             accessibilityRole="button"
             hitSlop={8}
             onPress={onOpenNotifications}
+            onPressIn={() => animateNotificationPress(0.94)}
+            onPressOut={() => animateNotificationPress(1)}
             style={({ pressed }) => [
               styles.notificationButton,
               pressed && styles.iconButtonPressed,
             ]}
           >
-            <DashboardIcon color={palette.onPrimary} name="notifications" size={23} />
-            {hasUnreadNotifications ? <View style={styles.notificationBadge} /> : null}
+            <Animated.View style={[styles.notificationIcon, { transform: [{ scale: notificationScale }] }]}>
+              <DashboardIcon color={palette.onPrimary} name="notifications" size={23} />
+              {hasUnreadNotifications ? <View style={styles.notificationBadge} /> : null}
+            </Animated.View>
           </Pressable>
         </View>
       </View>
@@ -420,8 +435,14 @@ const styles = StyleSheet.create({
     minHeight: 64,
     justifyContent: 'center',
     borderBottomWidth: 1,
-    borderBottomColor: palette.primary,
+    borderBottomColor: 'rgba(57, 5, 20, 0.42)',
     backgroundColor: palette.primaryContainer,
+    boxShadow: '0 5px 10px rgba(46, 3, 15, 0.22)',
+    elevation: 5,
+    shadowColor: '#30030E',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.28,
+    shadowRadius: 7,
   },
   topAppBarContent: {
     width: '100%',
@@ -442,15 +463,19 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.34)',
     borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    backgroundColor: 'rgba(112, 34, 54, 0.66)',
+    boxShadow: '3px 3px 7px rgba(42, 2, 13, 0.48), -2px -2px 5px rgba(176, 81, 105, 0.33)',
+    elevation: 3,
+    shadowColor: '#2B020D',
+    shadowOffset: { width: 2, height: 3 },
+    shadowOpacity: 0.38,
+    shadowRadius: 4,
   },
   notificationBadge: {
     position: 'absolute',
-    top: 6,
-    right: 6,
+    top: -4,
+    right: -5,
     width: 10,
     height: 10,
     borderWidth: 2,
@@ -458,6 +483,7 @@ const styles = StyleSheet.create({
     borderRadius: 5,
     backgroundColor: palette.accent,
   },
+  notificationIcon: { width: 23, height: 23, position: 'relative' },
   content: {
     width: '100%',
     maxWidth: 768,
@@ -668,8 +694,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   iconButtonPressed: {
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    opacity: 1,
+    backgroundColor: 'rgba(74, 12, 30, 0.72)',
+    boxShadow: 'inset 2px 2px 5px rgba(42, 2, 13, 0.56), inset -2px -2px 5px rgba(169, 69, 94, 0.22)',
+    elevation: 0,
+    opacity: 0.95,
   },
   textButtonPressed: {
     opacity: 0.55,

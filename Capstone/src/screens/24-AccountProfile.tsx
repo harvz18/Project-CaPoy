@@ -201,7 +201,7 @@ export const AccountProfileScreen: React.FC<AccountProfileScreenProps> = ({
         contentContainerStyle={[
           styles.content,
           isNeumorphicProfile && styles.clientContent,
-          { paddingBottom: 132 + safeAreaInsets.bottom },
+          { paddingBottom: 164 + safeAreaInsets.bottom },
         ]}
         keyboardDismissMode="interactive"
         keyboardShouldPersistTaps="handled"

@@ -10,6 +10,7 @@ import {
 } from 'react-native'
 import { minimumEventBookingDate, providerBookingToday } from '../lib/event-booking-lead-time'
 import { providerBookingDateKey } from '../lib/provider-booking-calendar'
+import { neutralSelection } from '../theme/neumorphism'
 
 export type AvailabilityStatus = 'available' | 'unavailable' | 'booked'
 
@@ -61,13 +62,16 @@ const resolveInitialMonth = (value?: Date | string) => {
 }
 
 const buildCalendarDays = (month: Date): CalendarDay[] => {
+  const firstDayOfMonth = new Date(month.getFullYear(), month.getMonth(), 1)
   const calendarStart = new Date(
     month.getFullYear(),
     month.getMonth(),
-    1 - new Date(month.getFullYear(), month.getMonth(), 1).getDay()
+    1 - firstDayOfMonth.getDay()
   )
+  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
+  const weekCount = Math.ceil((firstDayOfMonth.getDay() + daysInMonth) / 7)
 
-  return Array.from({ length: 42 }, (_, index) => {
+  return Array.from({ length: weekCount * 7 }, (_, index) => {
     const date = new Date(
       calendarStart.getFullYear(),
       calendarStart.getMonth(),
@@ -270,7 +274,7 @@ export const AvailabilityCalendarScreen: React.FC<AvailabilityCalendarScreenProp
                     accessibilityRole="button"
                     hitSlop={4}
                     onPress={showToday}
-                    style={({ pressed }) => pressed && styles.todayButtonPressed}
+                    style={({ pressed }) => [styles.todayButton, pressed && styles.todayButtonPressed]}
                   >
                     <Text style={styles.todayButtonText}>Today</Text>
                   </Pressable>
@@ -296,7 +300,9 @@ export const AvailabilityCalendarScreen: React.FC<AvailabilityCalendarScreenProp
               </View>
 
               <View style={styles.calendarGrid}>
-                {calendarDays.map((day) => {
+                {Array.from({ length: calendarDays.length / 7 }, (_, weekIndex) => (
+                  <View key={`week-${weekIndex}`} style={styles.calendarWeek}>
+                  {calendarDays.slice(weekIndex * 7, (weekIndex + 1) * 7).map((day) => {
                   const entry = entriesByDate[day.dateKey]
                   const status = entry?.status ?? 'available'
                   const isSelected = day.dateKey === selectedDateKey
@@ -338,7 +344,9 @@ export const AvailabilityCalendarScreen: React.FC<AvailabilityCalendarScreenProp
                       </Pressable>
                     </View>
                   )
-                })}
+                  })}
+                  </View>
+                ))}
               </View>
             </View>
 
@@ -483,20 +491,20 @@ const StatusChoice: React.FC<StatusChoiceProps> = ({
 const palette = {
   available: '#2F6B46',
   availableSoft: '#E8F3EC',
-  background: '#FAF9F9',
-  border: '#E3E2E2',
+  background: neutralSelection.surface,
+  border: neutralSelection.edge,
   onPrimary: '#FFFFFF',
   placeholder: '#A8A8A9',
   primary: '#4E061A',
   primaryContainer: '#6B1E2E',
   primarySoft: '#F5EDEF',
   secondary: '#5D5F5F',
-  surfaceContainerHigh: '#E9E8E8',
-  surfaceContainerLow: '#F5F3F3',
+  surfaceContainerHigh: '#E4E9ED',
+  surfaceContainerLow: '#E4E9ED',
   text: '#1B1C1C',
   unavailable: '#8A8586',
   unavailableSoft: '#EFeded',
-  white: '#FFFFFF',
+  white: neutralSelection.surface,
 } as const
 
 const styles = StyleSheet.create({
@@ -508,6 +516,7 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: palette.border,
     backgroundColor: palette.background,
+    boxShadow: '0 4px 10px rgba(160, 171, 180, 0.2)',
   },
   topAppBarContent: {
     width: '100%',
@@ -535,9 +544,13 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: neutralSelection.edge,
     borderRadius: 20,
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.raisedShadow,
   },
-  iconButtonPressed: { backgroundColor: palette.surfaceContainerLow, opacity: 0.72 },
+  iconButtonPressed: { backgroundColor: palette.surfaceContainerLow, boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.96 }] },
   backIcon: { width: 24, height: 24, justifyContent: 'center' },
   backIconHead: {
     position: 'absolute',
@@ -601,10 +614,11 @@ const styles = StyleSheet.create({
   calendarCard: {
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 12,
+    borderColor: neutralSelection.edge,
+    borderRadius: 22,
     backgroundColor: palette.white,
     padding: 12,
+    boxShadow: neutralSelection.raisedShadow,
   },
   monthHeader: {
     minHeight: 58,
@@ -618,9 +632,13 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: neutralSelection.edge,
     borderRadius: 20,
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.raisedShadow,
   },
-  monthButtonPressed: { backgroundColor: palette.surfaceContainerLow },
+  monthButtonPressed: { backgroundColor: palette.surfaceContainerLow, boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.96 }] },
   chevronIcon: {
     width: 9,
     height: 9,
@@ -631,8 +649,9 @@ const styles = StyleSheet.create({
   chevronIconRight: { borderRightWidth: 1.8, transform: [{ rotate: '45deg' }] },
   monthTitleGroup: { alignItems: 'center' },
   monthTitle: { color: palette.text, fontSize: 18, lineHeight: 24, fontWeight: '600' },
-  todayButtonText: { color: palette.primaryContainer, fontSize: 12, lineHeight: 16, marginTop: 2 },
-  todayButtonPressed: { opacity: 0.55 },
+  todayButton: { minHeight: 30, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 15, backgroundColor: neutralSelection.surface, marginTop: 3, paddingHorizontal: 12, boxShadow: neutralSelection.raisedShadow },
+  todayButtonText: { color: palette.primaryContainer, fontSize: 12, lineHeight: 16 },
+  todayButtonPressed: { boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.97 }] },
   weekHeader: { flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: palette.border },
   weekDay: {
     width: '14.285714%',
@@ -643,10 +662,10 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: 8,
   },
-  calendarGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingTop: 6 },
-  dateCellWrapper: { width: '14.285714%', padding: 2 },
+  calendarGrid: { paddingTop: 6 },
+  calendarWeek: { flexDirection: 'row' },
+  dateCellWrapper: { minWidth: 0, flex: 1, padding: 2 },
   dateCell: {
-    width: '100%',
     maxWidth: 52,
     aspectRatio: 1,
     alignSelf: 'center',
@@ -656,12 +675,12 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     borderRadius: 8,
   },
-  dateCellSelected: { borderColor: palette.primaryContainer },
+  dateCellSelected: { borderColor: palette.primaryContainer, backgroundColor: palette.primarySoft, boxShadow: neutralSelection.selectedRaisedShadow },
   dateCellUnavailable: { backgroundColor: palette.unavailableSoft },
-  dateCellPressed: { opacity: 0.65, transform: [{ scale: 0.94 }] },
+  dateCellPressed: { boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.94 }] },
   dateCircle: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'transparent' },
-  dateCircleEligible: { borderColor: palette.primaryContainer },
-  dateCircleUnavailable: { backgroundColor: palette.unavailableSoft },
+  dateCircleEligible: { borderColor: 'transparent', backgroundColor: neutralSelection.surface, boxShadow: '3px 3px 7px rgba(156, 169, 180, 0.5), -3px -3px 7px rgba(255, 255, 255, 0.96)' },
+  dateCircleUnavailable: { borderColor: 'rgba(138, 133, 134, 0.16)', backgroundColor: palette.surfaceContainerLow, boxShadow: neutralSelection.sunkenShadow },
   dateCircleToday: { backgroundColor: '#E8CFD5' },
   dateNumber: { color: palette.text, fontSize: 13, lineHeight: 18, fontWeight: '500' },
   dateNumberOutside: { color: palette.placeholder },
@@ -674,10 +693,11 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flex: 0.8,
     borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 12,
+    borderColor: neutralSelection.edge,
+    borderRadius: 22,
     backgroundColor: palette.white,
     padding: 20,
+    boxShadow: neutralSelection.raisedShadow,
   },
   detailsEyebrow: {
     color: palette.secondary,
@@ -696,12 +716,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: 8,
+    borderColor: neutralSelection.edge,
+    borderRadius: 16,
+    backgroundColor: neutralSelection.surface,
     padding: 12,
+    boxShadow: neutralSelection.raisedShadow,
   },
-  statusChoiceSelected: { borderColor: palette.primaryContainer, backgroundColor: palette.primarySoft },
-  statusChoicePressed: { opacity: 0.72 },
+  statusChoiceSelected: { borderColor: palette.primaryContainer, backgroundColor: palette.primarySoft, boxShadow: neutralSelection.sunkenShadow },
+  statusChoicePressed: { transform: [{ scale: 0.985 }] },
   statusChoiceIcon: {
     width: 30,
     height: 30,
@@ -759,6 +781,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: palette.border,
     backgroundColor: palette.background,
+    boxShadow: '0 -5px 12px rgba(160, 171, 180, 0.24)',
   },
   footerContent: {
     width: '100%',
@@ -782,8 +805,9 @@ const styles = StyleSheet.create({
     backgroundColor: palette.primaryContainer,
     paddingHorizontal: 22,
     paddingVertical: 12,
+    boxShadow: neutralSelection.selectedRaisedShadow,
   },
   saveButtonDisabled: { opacity: 0.5 },
-  saveButtonPressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
+  saveButtonPressed: { transform: [{ scale: 0.98 }], boxShadow: neutralSelection.sunkenShadow },
   saveButtonText: { color: palette.onPrimary, fontSize: 14, lineHeight: 20, fontWeight: '600' },
 })

@@ -3626,7 +3626,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  compactPrice: { bottom: 14, left: 13, maxWidth: '82%' },
+  compactPrice: {
+    position: 'relative',
+    bottom: 0,
+    left: 0,
+    maxWidth: '100%',
+    marginTop: 8,
+  },
   serviceEstimate: {
     color: '#8A2944',
     fontSize: 11,

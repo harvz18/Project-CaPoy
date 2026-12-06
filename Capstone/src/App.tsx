@@ -150,6 +150,7 @@ import {
 } from './lib/merchant'
 import { colors } from './theme/tokens'
 import { ClientBottomNavigation } from './components/ClientBottomNavigation'
+import { BookingContractCountersignModal } from './components/BookingContractCountersignModal'
 import { InboxTrashModal } from './components/InboxTrashModal'
 import { CoordinatorBottomNavigation, type CoordinatorMainTab } from './components/CoordinatorBottomNavigation'
 import { MerchantBottomNavigation } from './components/MerchantBottomNavigation'
@@ -197,6 +198,7 @@ import type { AssignedCoordinatorSummary, SelectedSummaryService } from './scree
 import type { InstructionModuleService, InstructionModuleValue } from './screens/10-InstructionModule'
 import { PlanningStepNavigationProvider } from './components/PlanningStepIndicator'
 import type { BookingItem } from './screens/11-BookingScreen'
+import { countersignAndAcceptBookingContract, loadBookingContract, type BookingContract } from './lib/booking-contracts'
 import type { PaymentValue } from './screens/12-Payment'
 import type { EventSummaryDetails, EventSummaryOrderItem } from './screens/12-EventSummary'
 import { fetchVerifiedPaymentReceipt } from './lib/payment-receipt'
@@ -1821,6 +1823,11 @@ export const App: React.FC<AppProps> = ({
   const [isSavingAvailability, setIsSavingAvailability] = React.useState(false)
   const [completingBookingId, setCompletingBookingId] = React.useState('')
   const [processingMerchantBookingId, setProcessingMerchantBookingId] = React.useState('')
+  const [pendingProviderContractSignature, setPendingProviderContractSignature] = React.useState<{
+    contract: BookingContract
+    decision: BookingRequestDecisionValue
+  }>()
+  const [providerContractSignatureError, setProviderContractSignatureError] = React.useState('')
   const [isSubmittingBookingRequests, setIsSubmittingBookingRequests] = React.useState(false)
   // State updates are asynchronous, so state alone cannot protect two taps
   // that arrive in the same render frame. Keep this guard outside the render
@@ -5079,6 +5086,28 @@ export const App: React.FC<AppProps> = ({
     value: BookingRequestDecisionValue | BookingRequestDeclineValue
   ) => {
     if (processingMerchantBookingId) return
+
+    const isDecline = 'reason' in value || value.decision === 'declined'
+    if (!isDecline) {
+      try {
+        const contract = await loadBookingContract(value.request.id)
+        if (contract.contractRequired) {
+          if (!contract.signed) {
+            setToastMessage('The client must sign the active provider contract before this booking can be accepted.')
+            return
+          }
+          if (!contract.providerSigned) {
+            setProviderContractSignatureError('')
+            setPendingProviderContractSignature({ contract, decision: value })
+            return
+          }
+        }
+      } catch (error) {
+        setToastMessage(error instanceof Error ? error.message : 'Unable to verify the booking contract.')
+        return
+      }
+    }
+
     setProcessingMerchantBookingId(value.request.id)
     const result = await saveBookingDecision(value)
     if (!result.ok) {
@@ -5088,9 +5117,7 @@ export const App: React.FC<AppProps> = ({
     }
 
     await refreshLiveData()
-    const nextStatus: BookingRequestStatus = 'reason' in value || value.decision === 'declined'
-      ? 'cancelled'
-      : 'confirmed'
+    const nextStatus: BookingRequestStatus = isDecline ? 'cancelled' : 'confirmed'
     setSelectedMerchantRequest((current) => {
       const eventRequest =
         current?.eventId && current.eventId === value.request.eventId ? current : value.request
@@ -5111,6 +5138,45 @@ export const App: React.FC<AppProps> = ({
     setToastMessage(nextStatus === 'confirmed' ? 'Service request accepted.' : 'Service request declined.')
     setProcessingMerchantBookingId('')
     setScreen('providerBookingRequestDetails')
+  }
+
+  const handleProviderContractCountersign = async (signerName: string, strokes: import('./lib/booking-contracts').SignatureStrokes) => {
+    const pending = pendingProviderContractSignature
+    if (!pending || processingMerchantBookingId) return
+    setProcessingMerchantBookingId(pending.decision.request.id)
+    setProviderContractSignatureError('')
+    try {
+      await countersignAndAcceptBookingContract(
+        pending.contract,
+        signerName,
+        strokes,
+        pending.decision.providerNote,
+      )
+      await refreshLiveData()
+      setSelectedMerchantRequest((current) => {
+        const eventRequest = current?.eventId && current.eventId === pending.decision.request.eventId
+          ? current : pending.decision.request
+        const services = eventRequest.services?.map((service) =>
+          service.id === pending.decision.request.id ? { ...service, status: 'confirmed' as BookingRequestStatus } : service
+        )
+        const statuses = services?.map((service) => service.status) ?? ['confirmed']
+        const eventStatus: BookingRequestStatus = statuses.some((status) => status === 'new')
+          ? 'new'
+          : statuses.some((status) => status === 'confirmed')
+            ? 'confirmed'
+            : statuses.some((status) => status === 'completed')
+              ? 'completed'
+              : 'cancelled'
+        return { ...eventRequest, services, status: eventStatus }
+      })
+      setPendingProviderContractSignature(undefined)
+      setToastMessage('Booking accepted and countersigned agreement saved.')
+      setScreen('providerBookingRequestDetails')
+    } catch (error) {
+      setProviderContractSignatureError(error instanceof Error ? error.message : 'Unable to countersign this booking agreement.')
+    } finally {
+      setProcessingMerchantBookingId('')
+    }
   }
 
   const handleBookingCompletionPayment = async ({
@@ -6094,6 +6160,8 @@ export const App: React.FC<AppProps> = ({
         // the initial provider allocation displayed in Booking Details.
         await refreshLiveData().catch(() => undefined)
         setToastMessage('PayMongo payment verified. Your booking has been updated.')
+        setScreen('confirmation')
+        void loadVerifiedReceipt(eventId)
       } else {
         // A terminal failure becomes retryable only after the server marks it
         // failed. Pending attempts stay pending, preventing duplicate charges.
@@ -7332,7 +7400,6 @@ export const App: React.FC<AppProps> = ({
             }}
             onViewChange={setCoordinatorHomeView}
             unreadMessageCount={conversations.reduce((total, conversation) => total + conversation.unreadCount, 0)}
-            unreadNotificationCount={notifications.filter((notification) => !notification.isRead).length}
             userName={userName}
           />
         )
@@ -8076,6 +8143,11 @@ export const App: React.FC<AppProps> = ({
             loading={isLoadingReceipt}
             onBack={() => { receiptRequestRef.current += 1; goBackInApp() }}
             onRetry={() => { if (selectedBooking?.eventId) void loadVerifiedReceipt(selectedBooking.eventId) }}
+            onViewBookingContract={selectedBooking?.id ? () => {
+              setBookingContractBookingId(selectedBooking.id)
+              setBookingContractReturnScreen('bookingDetails')
+              setScreen('bookingContract')
+            } : undefined}
           />
         )
       case 'bookings':
@@ -8368,6 +8440,19 @@ export const App: React.FC<AppProps> = ({
         </ScreenMotionFrame>
 
         <NonBlockingActivityBar visible={hasVisibleActivity} />
+
+        <BookingContractCountersignModal
+          busy={Boolean(processingMerchantBookingId)}
+          error={providerContractSignatureError}
+          onCancel={() => {
+            if (processingMerchantBookingId) return
+            setProviderContractSignatureError('')
+            setPendingProviderContractSignature(undefined)
+          }}
+          onConfirm={(name, strokes) => { void handleProviderContractCountersign(name, strokes) }}
+          providerName={pendingProviderContractSignature?.contract.providerName}
+          visible={Boolean(pendingProviderContractSignature)}
+        />
 
         {toastMessage ? (
           <View pointerEvents="none" style={styles.toastOverlay}>

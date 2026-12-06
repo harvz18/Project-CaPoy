@@ -85,7 +85,6 @@ interface CoordinatorScreenProps {
   onToggleTask?: (task: CoordinatorTask) => void
   onViewChange?: (view: CoordinatorView) => void
   onScrollPositionChange?: (offset: number) => void
-  unreadNotificationCount?: number
   unreadMessageCount?: number
   userName?: string
 }
@@ -1512,7 +1511,6 @@ export const CoordinatorScreen: React.FC<CoordinatorScreenProps> = ({
   onViewChange,
   onScrollPositionChange,
   unreadMessageCount = 0,
-  unreadNotificationCount = 0,
   userName = 'Coordinator',
 }) => {
   const { width } = useWindowDimensions()
@@ -1647,21 +1645,6 @@ export const CoordinatorScreen: React.FC<CoordinatorScreenProps> = ({
               style={({ pressed }) => [styles.iconButton, pressed && styles.headerButtonPressed]}
             >
               <MaterialIcons color="#FFFFFF" name="storefront" size={22} />
-            </Pressable>
-            <Pressable
-              accessibilityLabel="Open notifications"
-              accessibilityRole="button"
-              onPress={onOpenNotifications}
-              style={({ pressed }) => [styles.iconButton, pressed && styles.headerButtonPressed]}
-            >
-              <MaterialIcons color="#FFFFFF" name="notifications-none" size={22} />
-              {unreadNotificationCount > 0 ? (
-                <View style={styles.notificationBadge}>
-                  <Text style={styles.notificationBadgeText}>
-                    {Math.min(unreadNotificationCount, 9)}
-                  </Text>
-                </View>
-              ) : null}
             </Pressable>
           </View>
         </View>

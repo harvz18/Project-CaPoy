@@ -1,6 +1,7 @@
 import React from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { Text } from '../components/AppText'
+import { SignaturePad } from '../components/SignaturePad'
 import {
   getBookingContractUrl,
   getSignedAgreementCertificateUrl,
@@ -12,6 +13,7 @@ import {
 export const BookingContractScreen: React.FC<{ bookingId: string; canSign?: boolean; onBack: () => void }> = ({ bookingId, canSign = true, onBack }) => {
   const [contract, setContract] = React.useState<BookingContract>()
   const [signerName, setSignerName] = React.useState('')
+  const [signatureStrokes, setSignatureStrokes] = React.useState<import('../lib/booking-contracts').SignatureStrokes>([])
   const [accepted, setAccepted] = React.useState(false)
   const [loading, setLoading] = React.useState(true)
   const [busy, setBusy] = React.useState(false)
@@ -36,9 +38,10 @@ export const BookingContractScreen: React.FC<{ bookingId: string; canSign?: bool
   }
 
   const openCertificate = async (download: boolean) => {
-    if (!contract?.signatureCertificatePath || busy) return
+    const certificatePath = contract?.providerSignatureCertificatePath ?? contract?.signatureCertificatePath
+    if (!certificatePath || busy) return
     setBusy(true); setError('')
-    try { await Linking.openURL(await getSignedAgreementCertificateUrl(contract.signatureCertificatePath, download)) }
+    try { await Linking.openURL(await getSignedAgreementCertificateUrl(certificatePath, download)) }
     catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to open the signed agreement certificate.') }
     finally { setBusy(false) }
   }
@@ -48,7 +51,7 @@ export const BookingContractScreen: React.FC<{ bookingId: string; canSign?: bool
     if (!accepted) { setError('Review the provider contract and confirm your agreement before signing.'); return }
     setBusy(true); setError(''); setNotice('')
     try {
-      const updated = await signBookingContract(contract, signerName)
+      const updated = await signBookingContract(contract, signerName, signatureStrokes)
       setContract(updated)
       setNotice('Your typed electronic signature and certificate were saved with this booking.')
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to sign this booking contract.') }
@@ -71,15 +74,17 @@ export const BookingContractScreen: React.FC<{ bookingId: string; canSign?: bool
           </View>
           {contract.signed ? <>
             <Text style={styles.signed}>Signed by {contract.signerName ?? 'Client'} on {contract.signedAt ? new Date(contract.signedAt).toLocaleString('en-PH') : 'the recorded date'}.</Text>
+            <Text style={styles.signed}>{contract.providerSigned ? `Countersigned by ${contract.providerSignerName ?? 'Provider'} on ${contract.providerSignedAt ? new Date(contract.providerSignedAt).toLocaleString('en-PH') : 'the recorded date'}.` : 'Awaiting the provider’s countersignature.'}</Text>
             <View style={styles.actions}>
-              <Pressable accessibilityRole="button" disabled={busy} onPress={() => void openCertificate(false)} style={styles.secondary}><Text style={styles.secondaryText}>View signature certificate</Text></Pressable>
-              <Pressable accessibilityRole="button" disabled={busy} onPress={() => void openCertificate(true)} style={styles.secondary}><Text style={styles.secondaryText}>Download certificate</Text></Pressable>
+              <Pressable accessibilityRole="button" disabled={busy} onPress={() => void openCertificate(false)} style={styles.secondary}><Text style={styles.secondaryText}>{contract.providerSigned ? 'View signed agreement' : 'View signature certificate'}</Text></Pressable>
+              <Pressable accessibilityRole="button" disabled={busy} onPress={() => void openCertificate(true)} style={styles.secondary}><Text style={styles.secondaryText}>{contract.providerSigned ? 'Download signed agreement' : 'Download certificate'}</Text></Pressable>
             </View>
           </> : canSign ? <>
             <Text style={styles.label}>ELECTRONIC SIGNATURE</Text>
             <TextInput accessibilityLabel="Typed electronic signature" autoCapitalize="words" value={signerName} onChangeText={setSignerName} maxLength={160} placeholder="Type your full name" placeholderTextColor="#737C82" style={styles.input} />
+            <SignaturePad onChange={setSignatureStrokes} value={signatureStrokes} />
             <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: accepted }} onPress={() => { setAccepted((value) => !value); setError('') }} style={styles.consent}><Text style={styles.box}>{accepted ? 'X' : ''}</Text><Text style={styles.consentText}>I reviewed this provider contract and electronically agree to its terms for this booking.</Text></Pressable>
-            <Text style={styles.disclaimer}>Your typed name, the signing time, this contract version, and a PDF signature certificate are retained. This does not by itself determine legal enforceability.</Text>
+            <Text style={styles.disclaimer}>Your drawn signature, typed name, signing time, contract version, and PDF agreement certificate are retained. This does not by itself determine legal enforceability.</Text>
             <Pressable accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={() => void sign()} style={[styles.primary, busy && styles.disabled]}><Text style={styles.primaryText}>{busy ? 'Saving signature...' : 'Sign and save agreement'}</Text></Pressable>
           </> : <Text style={styles.copy}>The client has not signed this provider contract yet. You can review the active PDF here; the booking cannot be confirmed until the client completes their signature.</Text>}
         </>}

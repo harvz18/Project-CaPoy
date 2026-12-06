@@ -3,6 +3,7 @@ import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, View } f
 import * as DocumentPicker from 'expo-document-picker'
 import { Text } from '../components/AppText'
 import { getProviderContractUrl, loadProviderContract, uploadProviderContract, type ProviderContractVersion } from '../lib/provider-contracts'
+import { neutralSelection } from '../theme/neumorphism'
 
 export const ProviderContractScreen: React.FC<{ onBack: () => void }> = ({ onBack }) => {
   const [contract, setContract] = React.useState<ProviderContractVersion>()
@@ -49,7 +50,7 @@ export const ProviderContractScreen: React.FC<{ onBack: () => void }> = ({ onBac
   }
 
   return <View style={styles.screen}><ScrollView contentContainerStyle={styles.content}>
-    <Pressable accessibilityRole="button" onPress={onBack} style={styles.back}><Text style={styles.backText}>‹ Profile</Text></Pressable>
+    <Pressable accessibilityRole="button" onPress={onBack} style={({ pressed }) => [styles.back, pressed && styles.controlPressed]}><Text style={styles.backText}>‹ Profile</Text></Pressable>
     <Text accessibilityRole="header" style={styles.title}>Provider Contract</Text>
     <Text style={styles.copy}>Upload the PDF terms you use for your services. Replacing a file keeps the previous version.</Text>
     <View style={styles.card}>
@@ -58,27 +59,28 @@ export const ProviderContractScreen: React.FC<{ onBack: () => void }> = ({ onBac
         <Text style={styles.filename}>{contract.filename}</Text>
         <Text style={styles.copy}>Uploaded {new Date(contract.createdAt).toLocaleDateString('en-PH')}</Text>
         <View style={styles.actions}>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void open(false)} style={styles.secondary}><Text style={styles.secondaryText}>Preview</Text></Pressable>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void open(true)} style={styles.secondary}><Text style={styles.secondaryText}>Download</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void open(false)} style={({ pressed }) => [styles.secondary, pressed && styles.controlPressed]}><Text style={styles.secondaryText}>Preview</Text></Pressable>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => void open(true)} style={({ pressed }) => [styles.secondary, pressed && styles.controlPressed]}><Text style={styles.secondaryText}>Download</Text></Pressable>
         </View>
       </> : <Text style={styles.copy}>No active contract uploaded.</Text>}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={styles.notice}>{notice}</Text> : null}
-      {!loading && !error ? <Pressable accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={() => void choose()} style={[styles.primary, busy && styles.disabled]}>
+      {!loading && !error ? <Pressable accessibilityRole="button" accessibilityState={{ busy, disabled: busy }} disabled={busy} onPress={() => void choose()} style={({ pressed }) => [styles.primary, busy && styles.disabled, pressed && styles.primaryPressed]}>
         <Text style={styles.primaryText}>{busy ? 'Working…' : contract ? 'Replace PDF' : 'Upload PDF'}</Text>
       </Pressable> : null}
-      {error && !busy ? <Pressable accessibilityRole="button" onPress={() => void reload()} style={styles.secondary}><Text style={styles.secondaryText}>Retry</Text></Pressable> : null}
+      {error && !busy ? <Pressable accessibilityRole="button" onPress={() => void reload()} style={({ pressed }) => [styles.secondary, pressed && styles.controlPressed]}><Text style={styles.secondaryText}>Retry</Text></Pressable> : null}
     </View>
   </ScrollView></View>
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#E9EDF0' }, content: { width: '100%', maxWidth: 600, alignSelf: 'center', padding: 20, paddingBottom: 48 },
-  back: { minHeight: 44, justifyContent: 'center' }, backText: { color: '#6B1E2E', fontSize: 15, fontWeight: '700' },
-  title: { color: '#542033', fontSize: 24, lineHeight: 32, fontWeight: '800', marginVertical: 12 }, copy: { color: '#59636B', fontSize: 14, lineHeight: 21 },
-  card: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#D4DADC', padding: 20, gap: 12, marginTop: 20 },
+  screen: { flex: 1, backgroundColor: neutralSelection.surface }, content: { width: '100%', maxWidth: 600, alignSelf: 'center', padding: 20, paddingBottom: 48 },
+  back: { alignSelf: 'flex-start', minHeight: 44, paddingHorizontal: 16, borderRadius: 22, justifyContent: 'center', backgroundColor: neutralSelection.surface, borderWidth: 1, borderColor: neutralSelection.edge, boxShadow: neutralSelection.raisedShadow }, backText: { color: '#6B1E2E', fontSize: 15, fontWeight: '700' },
+  title: { color: '#542033', fontSize: 24, lineHeight: 32, fontWeight: '800', marginTop: 20, marginBottom: 8 }, copy: { color: '#59636B', fontSize: 14, lineHeight: 21 },
+  card: { backgroundColor: neutralSelection.surface, borderRadius: 22, borderWidth: 1, borderColor: neutralSelection.edge, padding: 20, gap: 12, marginTop: 20, boxShadow: neutralSelection.raisedShadow },
   label: { color: '#28664A', fontSize: 12, fontWeight: '800' }, filename: { color: '#242424', fontSize: 16, lineHeight: 22, fontWeight: '700' },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 }, primary: { minHeight: 48, backgroundColor: '#6B1E2E', borderRadius: 24, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16 }, primaryText: { color: '#FFFFFF', fontSize: 14, fontWeight: '700' },
-  secondary: { minHeight: 44, borderWidth: 1, borderColor: '#6B1E2E', borderRadius: 22, paddingHorizontal: 18, justifyContent: 'center', alignItems: 'center' }, secondaryText: { color: '#6B1E2E', fontSize: 14, fontWeight: '700' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 }, primary: { minHeight: 48, backgroundColor: neutralSelection.selectedSurface, borderRadius: 24, borderWidth: 1, borderColor: neutralSelection.selectedEdge, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 16, boxShadow: neutralSelection.selectedRaisedShadow }, primaryText: { color: neutralSelection.selectedText, fontSize: 14, fontWeight: '700' },
+  secondary: { minHeight: 44, backgroundColor: neutralSelection.surface, borderWidth: 1, borderColor: neutralSelection.edge, borderRadius: 22, paddingHorizontal: 18, justifyContent: 'center', alignItems: 'center', boxShadow: neutralSelection.raisedShadow }, secondaryText: { color: '#6B1E2E', fontSize: 14, fontWeight: '700' },
+  controlPressed: { backgroundColor: '#E2E7EA', boxShadow: neutralSelection.sunkenShadow, transform: [{ scale: 0.98 }] }, primaryPressed: { boxShadow: 'inset 3px 3px 7px rgba(78, 6, 26, 0.55), inset -3px -3px 7px rgba(255, 255, 255, 0.22)', transform: [{ scale: 0.98 }] },
   disabled: { opacity: 0.6 }, error: { color: '#A01327', fontSize: 13, lineHeight: 19 }, notice: { color: '#28664A', fontSize: 13, lineHeight: 19 },
 })

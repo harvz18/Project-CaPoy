@@ -11,9 +11,10 @@ interface ConfirmationScreenProps {
   loading?: boolean
   onBack?: () => void
   onRetry?: () => void
+  onViewBookingContract?: () => void
 }
 
-export const ConfirmationScreen: React.FC<ConfirmationScreenProps> = ({ receipt, error, loading, onBack, onRetry }) => {
+export const ConfirmationScreen: React.FC<ConfirmationScreenProps> = ({ receipt, error, loading, onBack, onRetry, onViewBookingContract }) => {
   const [busy, setBusy] = React.useState(false)
   const [actionError, setActionError] = React.useState('')
 
@@ -100,6 +101,7 @@ export const ConfirmationScreen: React.FC<ConfirmationScreenProps> = ({ receipt,
           <View style={styles.actions}>
             <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => void printReceipt()} style={styles.primary}><Text style={styles.primaryText}>Print receipt</Text></Pressable>
             <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} onPress={() => void saveReceipt()} style={styles.secondary}><Text style={styles.secondaryText}>{busy ? 'Preparing…' : Platform.OS === 'web' ? 'Save receipt' : 'Save or share PDF'}</Text></Pressable>
+            {onViewBookingContract ? <Pressable accessibilityRole="button" disabled={busy} onPress={onViewBookingContract} style={styles.secondary}><Text style={styles.secondaryText}>View signed contract</Text></Pressable> : null}
           </View>
         </> : null}
       </ScrollView>

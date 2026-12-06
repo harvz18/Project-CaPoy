@@ -3,11 +3,9 @@ import React from 'react'
 import {
   ActivityIndicator,
   Animated,
-  BackHandler,
   Easing,
   KeyboardAvoidingView,
   LayoutChangeEvent,
-  LayoutAnimation,
   Modal,
   PanResponder,
   Platform,
@@ -18,7 +16,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native'
-import { BlurTargetView, BlurView } from 'expo-blur'
+import { BlurView } from 'expo-blur'
 import { LinearGradient } from 'expo-linear-gradient'
 
 import { Text } from '../components/AppText'
@@ -436,21 +434,6 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
     Partial<Record<BudgetPriority, string>>
   >({})
   const [isBudgetInputFocused, setIsBudgetInputFocused] = React.useState(false)
-  const [isCategoryBudgetOverlayOpen, setIsCategoryBudgetOverlayOpen] = React.useState(false)
-  const [isCategoryBudgetOverlayClosing, setIsCategoryBudgetOverlayClosing] = React.useState(false)
-  const categoryBudgetBlurTargetRef = React.useRef<React.ComponentRef<typeof View>>(null)
-  const categoryBudgetPopupScale = React.useRef(new Animated.Value(0.82)).current
-  const [departingCategory, setDepartingCategory] = React.useState<{
-    categoryKey: BudgetPriority
-    wasRemoved: boolean
-  }>()
-  const categoryDeparture = React.useRef(new Animated.Value(0)).current
-  const [fadingCategoryKey, setFadingCategoryKey] = React.useState<BudgetPriority>()
-  const categoryRemovalFade = React.useRef(new Animated.Value(1)).current
-  const [categoryReflowAnimations] = React.useState(createCategoryAnimationValues)
-  const categoryActionsReflow = React.useRef(new Animated.Value(0)).current
-  const categoryOverlayCardHeights = React.useRef<Partial<Record<BudgetPriority, number>>>({})
-  const [isCategoryReflowing, setIsCategoryReflowing] = React.useState(false)
   const [expandedCategories, setExpandedCategories] = React.useState<Set<BudgetPriority>>(
     () =>
       new Set(
@@ -468,6 +451,18 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
           .map((category) => category.id)
       )
   )
+  // Category budgets are now edited inline. These legacy overlay values keep
+  // the retired markup inert until it is removed in a follow-up cleanup.
+  const isCategoryBudgetOverlayOpen = false
+  const isCategoryBudgetOverlayClosing = false
+  const categoryBudgetBlurTargetRef = React.useRef<React.ComponentRef<typeof View>>(null)
+  const categoryBudgetPopupScale = React.useRef(new Animated.Value(1)).current
+  const fadingCategoryKey: BudgetPriority | undefined = undefined
+  const categoryRemovalFade = React.useRef(new Animated.Value(1)).current
+  const [categoryReflowAnimations] = React.useState(createCategoryAnimationValues)
+  const categoryActionsReflow = React.useRef(new Animated.Value(0)).current
+  const categoryOverlayCardHeights = React.useRef<Partial<Record<BudgetPriority, number>>>({})
+  const isCategoryReflowing = false
   const [categoryNotice, setCategoryNotice] = React.useState('')
   const mainScrollRef = React.useRef<React.ComponentRef<typeof ScrollView>>(null)
   const budgetStickyHeightRef = React.useRef(0)
@@ -486,6 +481,7 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
   const [removedCategories, setRemovedCategories] = React.useState<
     Partial<Record<BudgetPriority, { previousAmount: number }>>
   >({})
+  const dismissCategoryBudgetOverlay = React.useCallback(() => undefined, [])
   const budget = budgetDigits ? sanitizeMoney(Number(budgetDigits)) : 0
   const totalAllocated = Object.values(allocations).reduce((sum, amount) => sum + amount, 0)
   const remainingBudget = Math.max(budget - totalAllocated, 0)
@@ -516,63 +512,6 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
       current.has('eventOrganizer') ? current : new Set(current).add('eventOrganizer')
     ))
   }, [coordinatorMinimum, includeCoordinator])
-
-  React.useEffect(() => {
-    if (!isCategoryBudgetOverlayOpen) return undefined
-
-    setIsCategoryBudgetOverlayClosing(false)
-    categoryBudgetPopupScale.setValue(0.82)
-    const animation = Animated.sequence([
-      Animated.timing(categoryBudgetPopupScale, {
-        toValue: 1.045,
-        duration: 180,
-        useNativeDriver: true,
-      }),
-      Animated.spring(categoryBudgetPopupScale, {
-        toValue: 1,
-        friction: 5,
-        tension: 140,
-        useNativeDriver: true,
-      }),
-    ])
-
-    animation.start()
-    return () => animation.stop()
-  }, [categoryBudgetPopupScale, isCategoryBudgetOverlayOpen])
-
-  const dismissCategoryBudgetOverlay = React.useCallback(() => {
-    if (isCategoryBudgetOverlayClosing) return
-
-    setIsCategoryBudgetOverlayClosing(true)
-    categoryBudgetPopupScale.stopAnimation()
-    Animated.sequence([
-      Animated.timing(categoryBudgetPopupScale, {
-        toValue: 1.035,
-        duration: 80,
-        useNativeDriver: true,
-      }),
-      Animated.timing(categoryBudgetPopupScale, {
-        toValue: 0.82,
-        duration: 160,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }),
-    ]).start(({ finished }) => {
-      if (!finished) return
-      setIsCategoryBudgetOverlayOpen(false)
-      setIsCategoryBudgetOverlayClosing(false)
-    })
-  }, [categoryBudgetPopupScale, isCategoryBudgetOverlayClosing])
-
-  React.useEffect(() => {
-    if (!isCategoryBudgetOverlayOpen) return undefined
-
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
-      dismissCategoryBudgetOverlay()
-      return true
-    })
-    return () => subscription.remove()
-  }, [dismissCategoryBudgetOverlay, isCategoryBudgetOverlayOpen])
 
   React.useEffect(() => {
     if (!excludeVenue) return
@@ -686,32 +625,6 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
     []
   )
 
-  const animateCategoryLayout = React.useCallback(() => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut)
-  }, [])
-
-  const animateCategoryDeparture = React.useCallback(
-    (categoryKey: BudgetPriority, wasRemoved = false) => {
-      setDepartingCategory({ categoryKey, wasRemoved })
-      categoryDeparture.stopAnimation()
-      categoryDeparture.setValue(0)
-      requestAnimationFrame(() => {
-        Animated.timing(categoryDeparture, {
-          toValue: 1,
-          duration: 520,
-          easing: Easing.inOut(Easing.cubic),
-          useNativeDriver: true,
-        }).start(({ finished }) => {
-          if (!finished) return
-          animateCategoryLayout()
-          setDepartingCategory(undefined)
-          categoryDeparture.setValue(0)
-        })
-      })
-    },
-    [animateCategoryLayout, categoryDeparture]
-  )
-
   const revealCategoryNotice = React.useCallback(() => {
     if (!shouldRevealCategoryNoticeRef.current || !categoryNoticeLayoutReadyRef.current) return
 
@@ -772,7 +685,12 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
       const isSelected = currentAmount > 0 || lockedCategories.has(categoryKey)
 
       if (isSelected) {
-        setIsCategoryBudgetOverlayOpen(true)
+        setExpandedCategories((current) => {
+          const next = new Set(current)
+          if (next.has(categoryKey)) next.delete(categoryKey)
+          else next.add(categoryKey)
+          return next
+        })
         return
       }
 
@@ -816,11 +734,10 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
         delete next[categoryKey]
         return next
       })
-      animateCategoryDeparture(categoryKey)
+      setExpandedCategories((current) => new Set(current).add(categoryKey))
     },
     [
       allocations,
-      animateCategoryDeparture,
       budget,
       categoryMinimums,
       handleAllocationChange,
@@ -859,58 +776,6 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
     const previousAmount = allocations[categoryKey]
 
     const finishRemoval = () => {
-      const selectedBeforeRemoval = selectableCategoryOptions.filter(
-        (category) => allocations[category.id] > 0 || lockedCategories.has(category.id)
-      )
-      const removedIndex = selectedBeforeRemoval.findIndex((category) => category.id === categoryKey)
-      const remainingCategories = selectedBeforeRemoval
-        .map((category, originalIndex) => ({ category, originalIndex }))
-        .filter(({ category }) => category.id !== categoryKey)
-      const shouldAnimateReflow = isCategoryBudgetOverlayOpen && removedIndex >= 0
-      let reflowAnimation: Animated.CompositeAnimation | undefined
-
-      if (shouldAnimateReflow) {
-        const removedCardHeight = categoryOverlayCardHeights.current[categoryKey] ?? 150
-        const removedCardTravel = removedCardHeight + 10
-        const downwardNudge = Math.min(36, Math.max(22, removedCardHeight * 0.18))
-        const orderedCategories = [...remainingCategories].sort(
-          (left, right) =>
-            Math.abs(left.originalIndex - removedIndex) - Math.abs(right.originalIndex - removedIndex)
-        )
-
-        const cardAnimations = orderedCategories.map(({ category, originalIndex }) => {
-          const animationValue = categoryReflowAnimations[category.id]
-          animationValue.stopAnimation()
-          animationValue.setValue(originalIndex < removedIndex ? -downwardNudge : removedCardTravel)
-          return Animated.timing(animationValue, {
-            toValue: 0,
-            duration: 420,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          })
-        })
-
-        categoryActionsReflow.stopAnimation()
-        categoryActionsReflow.setValue(removedCardTravel)
-        const actionAnimation = Animated.sequence([
-          Animated.delay(orderedCategories.length * 45),
-          Animated.timing(categoryActionsReflow, {
-            toValue: 0,
-            duration: 420,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-        ])
-
-        setIsCategoryReflowing(true)
-        reflowAnimation = Animated.parallel([
-          Animated.stagger(45, cardAnimations),
-          actionAnimation,
-        ])
-      } else {
-        animateCategoryLayout()
-      }
-
       setCategoryNotice(`${label} was removed. You can reselect it while this budget plan is open.`)
       setRemovedCategories((current) => ({ ...current, [categoryKey]: { previousAmount } }))
       setAllocations((current) => ({ ...current, [categoryKey]: 0 }))
@@ -925,59 +790,13 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
         next.delete(categoryKey)
         return next
       })
-      setFadingCategoryKey(undefined)
-
-      if (reflowAnimation) {
-        requestAnimationFrame(() => {
-          categoryRemovalFade.setValue(1)
-          reflowAnimation?.start(() => {
-            remainingCategories.forEach(({ category }) => {
-              categoryReflowAnimations[category.id].setValue(0)
-            })
-            categoryActionsReflow.setValue(0)
-            setIsCategoryReflowing(false)
-          })
-        })
-      } else {
-        categoryRemovalFade.setValue(1)
-      }
     }
 
-    dismissRemovalDialog(() => {
-      if (!isCategoryBudgetOverlayOpen) {
-        finishRemoval()
-        return
-      }
-
-      setFadingCategoryKey(categoryKey)
-      categoryRemovalFade.stopAnimation()
-      categoryRemovalFade.setValue(1)
-      requestAnimationFrame(() => {
-        Animated.timing(categoryRemovalFade, {
-          toValue: 0,
-          duration: 650,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: true,
-        }).start(({ finished }) => {
-          if (finished) finishRemoval()
-          else {
-            setFadingCategoryKey(undefined)
-            categoryRemovalFade.setValue(1)
-          }
-        })
-      })
-    })
+    dismissRemovalDialog(finishRemoval)
   }, [
     allocations,
-    animateCategoryLayout,
-    categoryActionsReflow,
-    categoryReflowAnimations,
-    categoryRemovalFade,
     dismissRemovalDialog,
-    isCategoryBudgetOverlayOpen,
-    lockedCategories,
     pendingRemoval,
-    selectableCategoryOptions,
   ])
 
   const handleReselectCategory = React.useCallback(
@@ -1001,9 +820,8 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
         return next
       })
       setExpandedCategories((current) => {
-        if (!current.has(categoryKey)) return current
         const next = new Set(current)
-        next.delete(categoryKey)
+        next.add(categoryKey)
         return next
       })
       setRemovedCategories((current) => {
@@ -1012,9 +830,8 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
         return next
       })
       setCategoryNotice(`${label} was reselected with its previous allocation.`)
-      animateCategoryDeparture(categoryKey, true)
     },
-    [animateCategoryDeparture, budget, removedCategories, showCategoryErrorNotice, totalAllocated]
+    [budget, removedCategories, showCategoryErrorNotice, totalAllocated]
   )
 
   const draftValue = React.useMemo<BudgetAllocationValue>(() => {
@@ -1061,7 +878,7 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       style={styles.screen}
     >
-      <BlurTargetView ref={categoryBudgetBlurTargetRef} style={styles.screen}>
+      <View style={styles.screen}>
       <PlanningScreenHeader
         brandTitle
         currentStep={2}
@@ -1217,31 +1034,16 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
                 && Boolean(onRemoveCommittedCoordinator)
               const canRemoveCategory = canRemove || canRequestCoordinatorRemoval
               const sliderMinimum = minimum
-              const isDeparting = departingCategory?.categoryKey === category.id
-              const visuallySelected = selected && !isDeparting
-              const visuallyRemoved = wasRemoved || Boolean(isDeparting && departingCategory?.wasRemoved)
-
-              if (selected && !isDeparting) return null
+              const visuallySelected = selected
+              const visuallyRemoved = wasRemoved
 
               return (
                 <Animated.View
                   key={category.id}
-                  pointerEvents={isDeparting ? 'none' : 'auto'}
+                  pointerEvents="auto"
                   style={[
                     styles.categoryCard,
                     visuallySelected && styles.categoryCardSelected,
-                    isDeparting && {
-                      opacity: categoryDeparture.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [1, 0],
-                      }),
-                      transform: [{
-                        translateX: categoryDeparture.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0, 72],
-                        }),
-                      }],
-                    },
                   ]}
                 >
                   <Pressable
@@ -1288,7 +1090,7 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
                         {visuallySelected ? (expanded ? 'HIDE' : 'SHOW') : visuallyRemoved ? 'RESELECT' : 'SELECT'}
                       </Text>
                       <MaterialIcons
-                        color={visuallySelected ? neutralSelection.selectedText : palette.primaryContainer}
+                        color={palette.primaryContainer}
                         name={visuallySelected && expanded ? 'expand-less' : visuallySelected ? 'expand-more' : visuallyRemoved ? 'undo' : 'chevron-right'}
                         size={18}
                       />
@@ -1356,16 +1158,21 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
               )
             })}
           </View>
-          {selectedCategories.length > 0 ? (
-            <Pressable
-              accessibilityLabel="Set budgets for selected categories"
-              accessibilityRole="button"
-              onPress={() => setIsCategoryBudgetOverlayOpen(true)}
-              style={({ pressed }) => [styles.categoryDoneButton, pressed && styles.pressed]}
-            >
-              <Text style={styles.categoryDoneText}>DONE</Text>
-            </Pressable>
-          ) : null}
+          <Pressable
+            accessibilityLabel="Continue to the next planning step"
+            accessibilityRole="button"
+            disabled={!canContinue}
+            onPress={handleContinue}
+            style={({ pressed }) => [
+              styles.categoryDoneButton,
+              !canContinue && styles.continueDisabled,
+              pressed && canContinue && styles.pressed,
+            ]}
+          >
+            {isProcessing ? <ActivityIndicator color={palette.white} size="small" /> : null}
+            <Text style={styles.categoryDoneText}>{isProcessing ? 'SAVING…' : 'NEXT STEP'}</Text>
+            {!isProcessing ? <MaterialIcons color={palette.white} name="arrow-forward" size={18} /> : null}
+          </Pressable>
           </View>
         </View>
         </View>
@@ -1387,7 +1194,7 @@ export const BudgetAllocationScreen: React.FC<BudgetAllocationScreenProps> = ({
           </View>
         </View>
       ) : null}
-      </BlurTargetView>
+      </View>
 
       {isCategoryBudgetOverlayOpen ? (
         <View
@@ -1916,7 +1723,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     boxShadow: neutralSelection.raisedShadow,
   },
-  categoryCardSelected: { borderColor: neutralSelection.selectedEdge, backgroundColor: neutralSelection.selectedSurface, boxShadow: neutralSelection.selectedRaisedShadow },
+  categoryCardSelected: {
+    borderColor: neutralSelection.edge,
+    backgroundColor: neutralSelection.surface,
+    boxShadow: neutralSelection.raisedShadow,
+  },
   categoryHeader: {
     minHeight: 72,
     flexDirection: 'row',
@@ -1943,7 +1754,10 @@ const styles = StyleSheet.create({
     backgroundColor: palette.background,
     boxShadow: 'inset 3px 3px 6px rgba(170, 181, 190, 0.34), inset -3px -3px 6px rgba(255, 255, 255, 0.90)',
   },
-  categoryIconSelected: { backgroundColor: 'rgba(255, 255, 255, 0.14)', boxShadow: 'none' },
+  categoryIconSelected: {
+    backgroundColor: 'rgba(107, 30, 46, 0.08)',
+    boxShadow: 'inset 2px 2px 4px rgba(170, 181, 190, 0.26), inset -2px -2px 4px rgba(255, 255, 255, 0.82)',
+  },
   categoryCopy: { minWidth: 0, flex: 1 },
   categoryLabel: { color: palette.text, fontSize: 14, lineHeight: 19, fontWeight: '700' },
   categoryStatus: { marginTop: 2, color: palette.secondary, fontSize: 12, lineHeight: 16 },
@@ -1962,12 +1776,12 @@ const styles = StyleSheet.create({
     boxShadow: '3px 3px 6px rgba(156, 169, 180, 0.40), -3px -3px 6px rgba(255, 255, 255, 0.92)',
   },
   categoryActionSelected: {
-    borderColor: neutralSelection.selectedEdge,
-    backgroundColor: neutralSelection.selectedSurface,
-    boxShadow: neutralSelection.selectedRaisedShadow,
+    borderColor: 'rgba(255,255,255,0.82)',
+    backgroundColor: palette.background,
+    boxShadow: 'inset 2px 2px 5px rgba(170, 181, 190, 0.38), inset -2px -2px 5px rgba(255, 255, 255, 0.90)',
   },
   categoryActionText: { color: palette.primaryContainer, fontSize: 12, lineHeight: 16, fontWeight: '700', letterSpacing: 0.6 },
-  categoryActionTextSelected: { color: neutralSelection.selectedText },
+  categoryActionTextSelected: { color: palette.primaryContainer },
   categoryAllocationPanel: {
     borderTopWidth: 1,
     borderTopColor: '#EFE4E6',
@@ -1976,8 +1790,10 @@ const styles = StyleSheet.create({
   },
   categoryDoneButton: {
     minHeight: 52,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
     marginTop: 16,
     borderRadius: 26,
     backgroundColor: palette.primary,

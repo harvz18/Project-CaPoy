@@ -262,7 +262,7 @@ export const MerchantProfileScreen: React.FC<MerchantProfileScreenProps> = ({
         </View>
 
         <View style={[styles.profileGrid, isWide && styles.profileGridWide]}>
-          <View style={styles.primaryColumn}>
+          <View style={[styles.primaryColumn, isWide && styles.primaryColumnWide]}>
             <View style={styles.card}>
               <View style={styles.cardHeading}>
                 <Text style={styles.sectionTitle}>About the Business</Text>
@@ -297,7 +297,7 @@ export const MerchantProfileScreen: React.FC<MerchantProfileScreenProps> = ({
             </View>
           </View>
 
-          <View style={styles.secondaryColumn}>
+          <View style={[styles.secondaryColumn, isWide && styles.secondaryColumnWide]}>
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>Manage Business</Text>
               <View style={styles.menuList}>
@@ -601,7 +601,7 @@ const styles = StyleSheet.create({
     backgroundColor: palette.primaryContainer,
   },
   content: { width: '100%', maxWidth: 1040, alignSelf: 'center' },
-  contentMobile: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 124 },
+  contentMobile: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 164 },
   contentWide: { paddingHorizontal: 32, paddingTop: 22, paddingBottom: 60 },
   profileHero: {
     overflow: 'hidden',
@@ -717,8 +717,10 @@ const styles = StyleSheet.create({
   statLabel: { color: palette.secondary, fontSize: 12, lineHeight: 16, marginTop: 2 },
   profileGrid: { gap: 16, marginTop: 16 },
   profileGridWide: { flexDirection: 'row', alignItems: 'flex-start', gap: 20 },
-  primaryColumn: { minWidth: 0, flex: 1.05, gap: 16 },
-  secondaryColumn: { minWidth: 0, flex: 0.95, gap: 16 },
+  primaryColumn: { minWidth: 0, gap: 16 },
+  primaryColumnWide: { flex: 1.05 },
+  secondaryColumn: { minWidth: 0, gap: 16 },
+  secondaryColumnWide: { flex: 0.95 },
   card: { borderWidth: 1, borderColor: palette.border, borderRadius: 18, backgroundColor: palette.white, padding: 16, boxShadow: '6px 6px 13px rgba(160,171,180,0.42), -6px -6px 13px rgba(255,255,255,0.9)' },
   cardHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   sectionTitle: { color: palette.text, fontSize: 16, lineHeight: 22, fontWeight: '600' },
@@ -752,9 +754,9 @@ const styles = StyleSheet.create({
   verificationCopy: { minWidth: 0, flex: 1 },
   verificationTitle: { color: palette.text, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   verificationMessage: { color: palette.secondary, fontSize: 12, lineHeight: 16, marginTop: 2 },
-  logoutButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: '#E8A9A4', borderRadius: 16, backgroundColor: palette.white },
+  logoutButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: 'rgba(185, 28, 28, 0.42)', borderRadius: 24, backgroundColor: palette.white, boxShadow: '4px 4px 9px rgba(160,171,180,0.46), -4px -4px 9px rgba(255,255,255,0.94)' },
   logoutButtonDisabled: { opacity: 0.5 },
-  logoutButtonPressed: { backgroundColor: palette.errorSoft },
+  logoutButtonPressed: { backgroundColor: palette.errorSoft, boxShadow: 'inset 3px 3px 7px rgba(161,172,180,0.5), inset -3px -3px 7px rgba(255,255,255,0.92)', transform: [{ scale: 0.98 }] },
   logoutGlyph: { color: palette.error, fontSize: 18, lineHeight: 22 },
   logoutText: { color: palette.error, fontSize: 13, lineHeight: 19, fontWeight: '600' },
 })
