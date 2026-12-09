@@ -8191,7 +8191,8 @@ export const App: React.FC<AppProps> = ({
             }}
             onBack={() => {
               setIsBookingPaymentSheetVisible(false)
-              goBackInApp()
+              setBookingPaymentQuote(undefined)
+              setScreen('clientHome')
             }}
             onCancelBooking={handleClientBookingCancellation}
             onFindAlternativeServices={(service) => void handleFindAlternativeServices(service)}
