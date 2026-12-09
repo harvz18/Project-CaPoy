@@ -411,6 +411,10 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
       && booking?.coordinatorAssignmentStatus === 'accepted'
       && onMessageCoordinatorForEvent
   )
+  const contractServices = bookedServices.filter((service) => (
+    Boolean(service.bookingId)
+    && !['cancelled', 'declined', 'rejected', 'expired'].includes(service.status)
+  ))
   const paymentReady = Boolean(
     paymentQuote?.paymentEligible
       // A pending hosted checkout must reconcile through PayMongo first. It
@@ -419,11 +423,17 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
       && onStartPayment
   )
   const paymentInitiated = paymentQuote?.paymentState === 'payment_initiated'
+  // Completed events intentionally no longer receive a payment quote. Retain
+  // the verified state carried by the live booking projection so historical
+  // receipts remain accessible after the event is finished.
   const paymentRecorded = paymentQuote?.paymentState === 'paid_or_verified'
+    || booking?.paymentState === 'paid_or_verified'
   // The payment quote comes from the secured V14 server RPC. A recorded
   // payment is not necessarily verified, so only the explicit verified state
   // can be presented as confirmed to the client.
-  const paymentVerified = paymentRecorded && paymentQuote?.paymentStatus === 'verified'
+  const paymentVerified = (paymentQuote?.paymentState === 'paid_or_verified'
+    && paymentQuote.paymentStatus === 'verified')
+    || booking?.paymentStatus === 'Payment verified'
   const canOpenPayment = Boolean(onStartPayment) && !isStartingPayment && !paymentRecorded
   // Do not allow the dock to bypass the quote's authoritative event gate.
   // `paymentReady` is calculated from the latest server quote and includes
@@ -1687,11 +1697,33 @@ export const BookingDetailsScreen: React.FC<BookingDetailsScreenProps> = ({
           )}
         </View>
 
-        {paymentVerified && onViewReceipt ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="View verified payment receipt" onPress={onViewReceipt} style={({ pressed }) => [styles.receiptButton, pressed && styles.pressed]}>
-            <MaterialIcons color={palette.burgundy} name="receipt-long" size={20} />
-            <Text style={styles.receiptButtonText}>View Receipt</Text>
-          </Pressable>
+        {(paymentVerified && onViewReceipt) || (onReviewBookingContract && contractServices.length > 0) ? (
+          <View style={styles.documentsCard}>
+            <Text style={styles.documentsTitle}>Booking Documents</Text>
+            <Text style={styles.documentsHint}>Access your verified receipt and retained signed agreements anytime.</Text>
+            {paymentVerified && onViewReceipt ? (
+              <Pressable accessibilityRole="button" accessibilityLabel="View verified payment receipt" onPress={onViewReceipt} style={({ pressed }) => [styles.documentAction, pressed && styles.pressed]}>
+                <MaterialIcons color={palette.burgundy} name="receipt-long" size={20} />
+                <Text style={styles.documentActionText}>View Receipt</Text>
+                <MaterialIcons color={palette.burgundy} name="chevron-right" size={20} />
+              </Pressable>
+            ) : null}
+            {onReviewBookingContract ? contractServices.map((service) => (
+              <Pressable
+                key={`document-${service.bookingId}`}
+                accessibilityLabel={`View signed contract for ${service.serviceName}`}
+                accessibilityRole="button"
+                onPress={() => onReviewBookingContract(service.bookingId)}
+                style={({ pressed }) => [styles.documentAction, pressed && styles.pressed]}
+              >
+                <MaterialIcons color={palette.burgundy} name="description" size={20} />
+                <Text numberOfLines={1} style={styles.documentActionText}>
+                  View {contractServices.length === 1 ? 'Signed Contract' : `${service.providerName} Contract`}
+                </Text>
+                <MaterialIcons color={palette.burgundy} name="chevron-right" size={20} />
+              </Pressable>
+            )) : null}
+          </View>
         ) : null}
 
         {isCompleted && booking?.hasFeedback ? (
@@ -2316,6 +2348,11 @@ const palette = {
 const styles = StyleSheet.create({
   receiptButton: { minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1, borderColor: '#6B1E2E', borderRadius: 24, paddingHorizontal: 16, marginVertical: 12 },
   receiptButtonText: { color: '#6B1E2E', fontSize: 14, fontWeight: '700' },
+  documentsCard: { backgroundColor: neutralSelection.surface, borderRadius: 20, borderWidth: 1, borderColor: neutralSelection.edge, boxShadow: neutralSelection.raisedShadow, gap: 10, marginTop: 16, padding: 16 },
+  documentsTitle: { color: palette.text, fontSize: 17, fontWeight: '800' },
+  documentsHint: { color: palette.muted, fontSize: 13, lineHeight: 19 },
+  documentAction: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 16, backgroundColor: neutralSelection.surface, boxShadow: neutralSelection.raisedShadow, paddingHorizontal: 14 },
+  documentActionText: { color: palette.burgundy, flex: 1, fontSize: 14, fontWeight: '700' },
   screen: { flex: 1, backgroundColor: palette.background },
   topAppBar: {
     zIndex: 50,
