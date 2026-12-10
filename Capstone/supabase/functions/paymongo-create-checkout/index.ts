@@ -51,6 +51,21 @@ const parseMethods = (environment: 'test' | 'live') => {
 }
 
 type ClientPaymentMethod = 'eWallet' | 'bankTransfer'
+type ProcessorAccount = 'primary' | 'fallback'
+
+type PaymongoGateway = {
+  account: ProcessorAccount
+  secret: string
+}
+
+const isPaymongoSecretForEnvironment = (secret: string, environment: 'test' | 'live') =>
+  environment === 'test' ? secret.startsWith('sk_test_') : secret.startsWith('sk_live_')
+
+// A timeout is deliberately not a failover condition. PayMongo may have
+// received the request even when the client did not receive its response.
+// Retrying that account with the same idempotency key is safe; creating a
+// checkout in another merchant account is not.
+const isDefinitiveAuthorizationFailure = (status: number) => status === 401 || status === 403
 
 const methodsForClientSelection = (method: ClientPaymentMethod, environment: 'test' | 'live') => {
   // `bankTransfer` is retained only as the mobile app's legacy value.  The
@@ -76,17 +91,15 @@ Deno.serve(async (request) => {
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
   const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? ''
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  const paymongoSecret = Deno.env.get('PAYMONGO_SECRET_KEY') ?? ''
   const environment = Deno.env.get('PAYMONGO_ENVIRONMENT') === 'live' ? 'live' : 'test'
+  const primaryPaymongoSecret = Deno.env.get('PAYMONGO_SECRET_KEY') ?? ''
+  const fallbackPaymongoSecret = Deno.env.get('PAYMONGO_FALLBACK_SECRET_KEY') ?? ''
+  const fallbackEnabled = Deno.env.get('PAYMONGO_FALLBACK_ENABLED') === 'true'
   const authorization = request.headers.get('Authorization') ?? ''
-  if (!supabaseUrl || !anonKey || !serviceRoleKey || !paymongoSecret) {
+  const primaryConfigured = isPaymongoSecretForEnvironment(primaryPaymongoSecret, environment)
+  const fallbackConfigured = fallbackEnabled && isPaymongoSecretForEnvironment(fallbackPaymongoSecret, environment)
+  if (!supabaseUrl || !anonKey || !serviceRoleKey || (!primaryConfigured && !fallbackConfigured)) {
     return json({ error: 'PayMongo checkout is not configured.' }, 503)
-  }
-  if (environment === 'test' && !paymongoSecret.startsWith('sk_test_')) {
-    return json({ error: 'PayMongo test mode requires a sk_test_ secret key.' }, 503)
-  }
-  if (environment === 'live' && !paymongoSecret.startsWith('sk_live_')) {
-    return json({ error: 'PayMongo live mode requires a sk_live_ secret key.' }, 503)
   }
   if (!authorization.startsWith('Bearer ')) return json({ error: 'Authentication is required.' }, 401)
 
@@ -145,10 +158,6 @@ Deno.serve(async (request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   })
   try {
-    const paymongoHeaders = {
-      Authorization: `Basic ${btoa(`${paymongoSecret}:`)}`,
-      'Content-Type': 'application/json',
-    }
     const checkoutPayload = JSON.stringify({
       data: {
         attributes: {
@@ -174,29 +183,97 @@ Deno.serve(async (request) => {
         },
       },
     })
-    let paymongoResponse = await fetch('https://api.paymongo.com/v2/checkout_sessions', {
-      method: 'POST',
-      headers: paymongoHeaders,
-      body: checkoutPayload,
+
+    const { data: storedRoute, error: routeError } = await admin.rpc('get_paymongo_checkout_processor_v16', {
+      target_attempt_id: prepared.attemptId,
     })
-    // Some established PayMongo merchant accounts still expose hosted checkout
-    // creation only through the compatible V1 resource path.
-    if (paymongoResponse.status === 404) {
-      paymongoResponse = await fetch('https://api.paymongo.com/v1/checkout_sessions', {
+    if (routeError || (storedRoute !== 'primary' && storedRoute !== 'fallback')) {
+      return json({ error: routeError?.message ?? 'Unable to determine the payment processor safely.' }, 500)
+    }
+
+    const primaryGateway: PaymongoGateway | null = primaryConfigured
+      ? { account: 'primary', secret: primaryPaymongoSecret }
+      : null
+    const fallbackGateway: PaymongoGateway | null = fallbackConfigured
+      ? { account: 'fallback', secret: fallbackPaymongoSecret }
+      : null
+
+    const routeAttemptTo = async (account: ProcessorAccount) => {
+      const { data, error } = await admin.rpc('set_paymongo_checkout_processor_v16', {
+        target_attempt_id: prepared.attemptId,
+        target_processor_account: account,
+      })
+      if (error || data !== account) throw new Error(error?.message ?? 'Unable to lock the payment processor safely.')
+    }
+
+    let gateway: PaymongoGateway | null = storedRoute === 'fallback' ? fallbackGateway : primaryGateway
+    // A removed or malformed primary secret is an account-configuration
+    // failure, so this is safe to route before any API call is made.
+    if (!gateway && storedRoute === 'primary' && fallbackGateway) {
+      await routeAttemptTo('fallback')
+      gateway = fallbackGateway
+    }
+    if (!gateway) {
+      await admin.rpc('fail_paymongo_checkout_attempt_v16', {
+        failure_message: 'The assigned PayMongo merchant account is unavailable.',
+        target_attempt_id: prepared.attemptId,
+      })
+      return json({ error: 'Payment checkout is temporarily unavailable. Please try again later.' }, 503)
+    }
+
+    const createCheckout = async (selectedGateway: PaymongoGateway) => {
+      const paymongoHeaders = {
+        Authorization: `Basic ${btoa(`${selectedGateway.secret}:`)}`,
+        'Content-Type': 'application/json',
+        // The account name is part of the key because PayMongo scopes keys to
+        // the secret key. A retry on the same account therefore returns the
+        // original Checkout Session instead of creating a duplicate.
+        'Idempotency-Key': `multivent-checkout:${prepared.attemptId}:${selectedGateway.account}`,
+      }
+      let response = await fetch('https://api.paymongo.com/v2/checkout_sessions', {
         method: 'POST',
         headers: paymongoHeaders,
         body: checkoutPayload,
       })
+      // Some established PayMongo merchant accounts still expose hosted checkout
+      // creation only through the compatible V1 resource path.
+      if (response.status === 404) {
+        response = await fetch('https://api.paymongo.com/v1/checkout_sessions', {
+          method: 'POST',
+          headers: paymongoHeaders,
+          body: checkoutPayload,
+        })
+      }
+      const payload = await response.json().catch(() => null) as Record<string, unknown> | null
+      const resource = payload?.data as { id?: unknown; attributes?: { checkout_url?: unknown } } | undefined
+      return {
+        response,
+        payload,
+        checkoutSessionId: typeof resource?.id === 'string' ? resource.id : '',
+        checkoutUrl: typeof resource?.attributes?.checkout_url === 'string' ? resource.attributes.checkout_url : '',
+      }
     }
-    const payload = await paymongoResponse.json().catch(() => null) as Record<string, unknown> | null
-    const resource = payload?.data as { id?: unknown; attributes?: { checkout_url?: unknown } } | undefined
-    const checkoutSessionId = typeof resource?.id === 'string' ? resource.id : ''
-    const checkoutUrl = typeof resource?.attributes?.checkout_url === 'string' ? resource.attributes.checkout_url : ''
-    if (!paymongoResponse.ok || !checkoutSessionId || !/^https:\/\/checkout\.paymongo\.com\//i.test(checkoutUrl)) {
-      const errors = Array.isArray(payload?.errors) ? payload.errors : []
+
+    let checkout = await createCheckout(gateway)
+    const checkoutIsValid = () => checkout.response.ok
+      && Boolean(checkout.checkoutSessionId)
+      && /^https:\/\/checkout\.paymongo\.com\//i.test(checkout.checkoutUrl)
+
+    // Cross-account failover is deliberately narrow: only an explicit 401/403
+    // proves the primary account did not create a Checkout Session. Network,
+    // 5xx, and rate-limit failures remain safely retryable on the same account.
+    if (!checkoutIsValid() && gateway.account === 'primary' && fallbackGateway
+      && isDefinitiveAuthorizationFailure(checkout.response.status)) {
+      await routeAttemptTo('fallback')
+      gateway = fallbackGateway
+      checkout = await createCheckout(gateway)
+    }
+
+    if (!checkoutIsValid()) {
+      const errors = Array.isArray(checkout.payload?.errors) ? checkout.payload.errors : []
       const message = messageFrom(
         errors[0],
-        messageFrom(payload, 'PayMongo could not create a checkout session.'),
+        messageFrom(checkout.payload, 'PayMongo could not create a checkout session.'),
       )
       await admin.rpc('fail_paymongo_checkout_attempt_v16', {
         failure_message: message,
@@ -206,8 +283,8 @@ Deno.serve(async (request) => {
     }
 
     const { data: recorded, error: recordError } = await admin.rpc('record_paymongo_checkout_session_v16', {
-      external_checkout_session_id: checkoutSessionId,
-      external_checkout_url: checkoutUrl,
+      external_checkout_session_id: checkout.checkoutSessionId,
+      external_checkout_url: checkout.checkoutUrl,
       target_attempt_id: prepared.attemptId,
     })
     if (recordError || !recorded || typeof (recorded as { checkoutUrl?: unknown }).checkoutUrl !== 'string') {

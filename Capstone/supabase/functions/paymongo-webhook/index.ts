@@ -43,11 +43,15 @@ const paymentFromCheckout = (attributes: Record<string, unknown>) => {
 
 Deno.serve(async (request) => {
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405)
-  const secret = Deno.env.get('PAYMONGO_WEBHOOK_SECRET') ?? ''
+  const primarySecret = Deno.env.get('PAYMONGO_WEBHOOK_SECRET') ?? ''
+  const fallbackSecret = Deno.env.get('PAYMONGO_FALLBACK_WEBHOOK_SECRET') ?? ''
+  const fallbackEnabled = Deno.env.get('PAYMONGO_FALLBACK_ENABLED') === 'true'
   const environment = Deno.env.get('PAYMONGO_ENVIRONMENT') === 'live' ? 'live' : 'test'
   const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
   const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
-  if (!secret || !supabaseUrl || !serviceRoleKey) return json({ error: 'Webhook is not configured.' }, 503)
+  if ((!primarySecret && !(fallbackEnabled && fallbackSecret)) || !supabaseUrl || !serviceRoleKey) {
+    return json({ error: 'Webhook is not configured.' }, 503)
+  }
 
   const rawBody = await request.text()
   const parts = signatureParts(request.headers.get('Paymongo-Signature') ?? '')
@@ -56,9 +60,20 @@ Deno.serve(async (request) => {
   if (!Number.isSafeInteger(timestamp) || !signature || Math.abs(Date.now() / 1000 - timestamp) > 300) {
     return json({ error: 'Invalid or expired webhook signature.' }, 401)
   }
-  const cryptoKey = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
-  const expectedSignature = toHex(await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(`${timestamp}.${rawBody}`)))
-  if (!constantTimeEqual(expectedSignature, signature)) return json({ error: 'Invalid webhook signature.' }, 401)
+  const signatureMatches = async (secret: string) => {
+    if (!secret) return false
+    const cryptoKey = await crypto.subtle.importKey('raw', encoder.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    const expectedSignature = toHex(await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(`${timestamp}.${rawBody}`)))
+    return constantTimeEqual(expectedSignature, signature)
+  }
+  const matchingAccounts = (await Promise.all([
+    signatureMatches(primarySecret).then((matches) => matches ? 'primary' : null),
+    fallbackEnabled ? signatureMatches(fallbackSecret).then((matches) => matches ? 'fallback' : null) : Promise.resolve(null),
+  ])).filter((value): value is 'primary' | 'fallback' => value !== null)
+  // A webhook must validate against exactly one configured merchant account.
+  // Its account is later matched to the Checkout Session's immutable route.
+  if (matchingAccounts.length !== 1) return json({ error: 'Invalid webhook signature.' }, 401)
+  const processorAccount = matchingAccounts[0]
 
   let payload: Record<string, unknown>
   try {
@@ -86,7 +101,7 @@ Deno.serve(async (request) => {
   if (!externalEventId || !checkoutSessionId) return json({ error: 'Webhook event is missing checkout identifiers.' }, 400)
 
   const admin = createClient(supabaseUrl, serviceRoleKey, { auth: { autoRefreshToken: false, persistSession: false } })
-  const { data, error } = await admin.rpc('process_paymongo_checkout_webhook_v16', {
+  const { data, error } = await admin.rpc('process_paymongo_checkout_webhook_v17', {
     event_type_value: eventType,
     external_checkout_session_id: checkoutSessionId,
     external_event_id_value: externalEventId,
@@ -94,6 +109,7 @@ Deno.serve(async (request) => {
     is_livemode: livemode,
     paid_amount_centavos: Math.trunc(payment.amount),
     paid_currency: payment.currency,
+    processor_account_value: processorAccount,
     webhook_payload: payload,
   })
   if (error) {
